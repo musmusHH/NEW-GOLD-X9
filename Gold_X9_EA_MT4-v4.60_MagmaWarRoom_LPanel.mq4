@@ -115,6 +115,7 @@ extern double           InpPendingExpiryHours  = 15.0;           // Pending Orde
 extern double           InpMinClearancePct     = 0.02;           // Min Clearance from Swing %
 
 //--- Global Variables
+#define EQ_MAX_SAMPLES 40
 SubStrategyConfig m_strategies[9];
 StrategyRuntime   m_runtime[9];
 double            m_initial_daily_equity = 0.0;
@@ -136,7 +137,6 @@ double            m_eq_hi, m_eq_lo, m_eq_dd_pct;
 //--- GUI Object Prefix
 #define GUI_PREFIX "GoldX9_GUI_"
 #define SWING_PREFIX "GoldX9_SWING_"
-#define EQ_MAX_SAMPLES 40
 
 //--- Theme colors (vivid, MT4-safe flat colors)
 #define CLR_POSITIVE   C'0,230,118'
@@ -1515,7 +1515,6 @@ void RenderEquityCurve()
         ObjectDelete(0, StringFormat("%sEQseg%d", GUI_PREFIX, i));
       ObjectDelete(0, GUI_PREFIX + "EQbandHi");
       ObjectDelete(0, GUI_PREFIX + "EQbandLo");
-      ObjectDelete(0, GUI_PREFIX + "EQlabel");
       return;
      }
 
@@ -1545,9 +1544,9 @@ void RenderEquityCurve()
          ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
          ObjectSetInteger(0, nm, OBJPROP_HIDDEN, true);
         }
-      ObjectSetInteger(0, nm, OBJPROP_DATE1, m_eq_time[i]);
+      ObjectSetInteger(0, nm, OBJPROP_TIME1, m_eq_time[i]);
       ObjectSetDouble(0, nm, OBJPROP_PRICE1, p1);
-      ObjectSetInteger(0, nm, OBJPROP_DATE2, m_eq_time[i + 1]);
+      ObjectSetInteger(0, nm, OBJPROP_TIME2, m_eq_time[i + 1]);
       ObjectSetDouble(0, nm, OBJPROP_PRICE2, p2);
       color seg_clr = (m_eq_val[i + 1] >= m_eq_val[i]) ? CLR_POSITIVE : CLR_NEGATIVE;
       ObjectSetInteger(0, nm, OBJPROP_COLOR, seg_clr);
@@ -1558,23 +1557,6 @@ void RenderEquityCurve()
    DrawEqHLine(GUI_PREFIX + "EQbandHi", band_hi, C'120,120,130');
    DrawEqHLine(GUI_PREFIX + "EQbandLo", band_lo, C'120,120,130');
 
-   if(ObjectFind(0, GUI_PREFIX + "EQlabel") < 0)
-     {
-      ObjectCreate(0, GUI_PREFIX + "EQlabel", OBJ_LABEL, 0, 0, 0);
-      ObjectSetInteger(0, GUI_PREFIX + "EQlabel", OBJPROP_CORNER, CORNER_LEFT_UPPER);
-      ObjectSetInteger(0, GUI_PREFIX + "EQlabel", OBJPROP_BACK, true);
-      ObjectSetInteger(0, GUI_PREFIX + "EQlabel", OBJPROP_SELECTABLE, false);
-      ObjectSetInteger(0, GUI_PREFIX + "EQlabel", OBJPROP_HIDDEN, true);
-      ObjectSetString(0, GUI_PREFIX + "EQlabel", OBJPROP_FONT, "Segoe UI Bold");
-     }
-   ObjectSetInteger(0, GUI_PREFIX + "EQlabel", OBJPROP_DATE, m_eq_time[m_eq_count - 1]);
-   ObjectSetDouble(0, GUI_PREFIX + "EQlabel", OBJPROP_PRICE, band_hi);
-   ObjectSetInteger(0, GUI_PREFIX + "EQlabel", OBJPROP_XDISTANCE, 4);
-   ObjectSetInteger(0, GUI_PREFIX + "EQlabel", OBJPROP_YDISTANCE, -14);
-   ObjectSetInteger(0, GUI_PREFIX + "EQlabel", OBJPROP_BGCOLOR, InpPanelBgColor);
-   ObjectSetString(0, GUI_PREFIX + "EQlabel", OBJPROP_TEXT, "GX9 EQUITY CURVE");
-   ObjectSetInteger(0, GUI_PREFIX + "EQlabel", OBJPROP_FONTSIZE, 8);
-   ObjectSetInteger(0, GUI_PREFIX + "EQlabel", OBJPROP_COLOR, InpPanelHeaderColor);
   }
 
 void DrawEqHLine(string name, double price, color clr)
