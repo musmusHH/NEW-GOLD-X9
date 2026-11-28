@@ -122,7 +122,7 @@ extern double           InpMinClearancePct     = 0.02;           // Min Clearanc
 
 extern string           InpHeader5             = "=== 5. ATR & Exit Enhancements ===";
 extern bool             InpUseATRStops        = true;           // Use ATR-based SL/TP distances (else % of price)
-extern int              InpATRPeriod          = 14;              // ATR period (iATR)
+extern int              InpATRPeriod          = 14;              // ATR period
 extern double           InpMaxEntryDistanceATR = 1.5;            // Max pending distance from market (ATR multiples, 0=off)
 extern bool             InpEnablePartialTP    = true;           // Close partial position at TP1, move rest to TP2
 extern double           InpPartialTPFraction  = 0.50;           // Fraction of lots closed at TP1 (0-1)
@@ -140,6 +140,7 @@ bool              m_user_paused          = false;
 bool              m_panel_minimized      = false;
 bool              m_show_swing_lines     = true;
 string            m_last_err_key         = "";
+int               m_partial_ticket[9];
 datetime          m_last_panel_update    = 0;
 string            m_gv_prefix            = "";
 
@@ -368,6 +369,7 @@ void ResetRuntimeCache()
       m_runtime[i].cached_valid      = false;
       m_runtime[i].cached_atr         = 0.0;
       m_runtime[i].last_close_time   = 0;
+      m_partial_ticket[i]            = 0;
      }
   }
 
@@ -906,6 +908,8 @@ void ProcessStrategy(int idx, SubStrategyConfig &strat, int magic)
    if(active_count > 0)
       return;
 
+   m_partial_ticket[idx] = 0;
+
    if(InpMaxOpenPositions > 0 && CountTotalEAOpenPositions() >= InpMaxOpenPositions)
       return;
 
@@ -1150,6 +1154,31 @@ bool GetCachedFractalSwing(int idx, ENUM_TIMEFRAMES tf, int left, int right, dou
   }
 
 //+------------------------------------------------------------------+
+//| Simple ATR (mean true range) - iATR-free for max compatibility  |
+//+------------------------------------------------------------------+
+double CalcATR(ENUM_TIMEFRAMES tf, int period)
+  {
+   int bars = iBars(Symbol(), tf);
+   if(bars < 2 || period <= 0)
+      return 0.0;
+
+   int start = bars - period;
+   if(start < 1)
+      start = 1;
+
+   double sum = 0.0;
+   for(int i = start; i < bars; i++)
+      {
+       double h  = iHigh(Symbol(), tf, i);
+       double l  = iLow(Symbol(), tf, i);
+       double pc = iClose(Symbol(), tf, i - 1);
+       double tr = MathMax(h - l, MathMax(MathAbs(h - pc), MathAbs(l - pc)));
+       sum += tr;
+      }
+   return sum / (bars - start);
+  }
+
+//+------------------------------------------------------------------+
 //| Cached ATR Lookup (Per-Bar Memoization)                         |
 //+------------------------------------------------------------------+
 double GetCachedATR(int idx, ENUM_TIMEFRAMES tf)
@@ -1160,7 +1189,7 @@ double GetCachedATR(int idx, ENUM_TIMEFRAMES tf)
 
    double atr = 0.0;
    if(InpATRPeriod > 0)
-      atr = iATR(Symbol(), tf, InpATRPeriod);
+      atr = CalcATR(tf, InpATRPeriod);
    if(atr > 0.0)
      {
       m_runtime[idx].last_bar_time = cur_bar;
@@ -1270,7 +1299,7 @@ void ManageOpenPositions()
          double atr_pos    = GetCachedATR(strat_index, strat.tf);
 
          // Partial take-profit: close fraction at TP1, move remainder to TP2
-         if(InpEnablePartialTP && StringFind(OrderComment(), "PT1") < 0)
+         if(InpEnablePartialTP && m_partial_ticket[strat_index] != OrderTicket())
            {
             double tp1_dist = (InpUseATRStops && atr_pos > 0.0) ? (strat.atr_tp_mult * atr_pos)
                                                                : (open_price * (strat.take_profit_pct / 100.0));
@@ -1289,8 +1318,12 @@ void ManageOpenPositions()
                                                                      : (open_price * (strat.tp2_pct / 100.0));
                   double new_tp   = NormalizeDouble(open_price + tp2_dist, Digits);
                   if(new_tp > Bid + min_dist && MathAbs(current_tp - new_tp) >= Point * 10)
-                     if(!OrderModify(OrderTicket(), open_price, current_sl, new_tp, 0, OrderComment() + "|PT1"))
-                        PrintThrottled("Partial TP Buy Modify Error #" + IntegerToString(OrderTicket()) + ": " + IntegerToString(GetLastError()));
+                     {
+                      if(!OrderModify(OrderTicket(), open_price, current_sl, new_tp, 0, clrYellow))
+                         PrintThrottled("Partial TP Buy Modify Error #" + IntegerToString(OrderTicket()) + ": " + IntegerToString(GetLastError()));
+                      else
+                         m_partial_ticket[strat_index] = OrderTicket();
+                     }
                   }
               }
            }
@@ -1335,7 +1368,7 @@ void ManageOpenPositions()
          double atr_pos    = GetCachedATR(strat_index, strat.tf);
 
          // Partial take-profit: close fraction at TP1, move remainder to TP2
-         if(InpEnablePartialTP && StringFind(OrderComment(), "PT1") < 0)
+         if(InpEnablePartialTP && m_partial_ticket[strat_index] != OrderTicket())
            {
             double tp1_dist = (InpUseATRStops && atr_pos > 0.0) ? (strat.atr_tp_mult * atr_pos)
                                                                : (open_price * (strat.take_profit_pct / 100.0));
@@ -1354,8 +1387,12 @@ void ManageOpenPositions()
                                                                      : (open_price * (strat.tp2_pct / 100.0));
                   double new_tp   = NormalizeDouble(open_price - tp2_dist, Digits);
                   if(new_tp < Ask - min_dist && new_tp > 0 && MathAbs(current_tp - new_tp) >= Point * 10)
-                     if(!OrderModify(OrderTicket(), open_price, current_sl, new_tp, 0, OrderComment() + "|PT1"))
-                        PrintThrottled("Partial TP Sell Modify Error #" + IntegerToString(OrderTicket()) + ": " + IntegerToString(GetLastError()));
+                     {
+                      if(!OrderModify(OrderTicket(), open_price, current_sl, new_tp, 0, clrYellow))
+                         PrintThrottled("Partial TP Sell Modify Error #" + IntegerToString(OrderTicket()) + ": " + IntegerToString(GetLastError()));
+                      else
+                         m_partial_ticket[strat_index] = OrderTicket();
+                     }
                   }
               }
            }
@@ -1553,7 +1590,7 @@ void RenderDashboard()
 
    int cur_y = y + 34;
    CreateOrUpdateRect(GUI_PREFIX + "StatusCard", x + 8, cur_y, width - 16, 28, CLR_CARD2, CLR_BORDER);
-   CreateOrUpdateText(GUI_PREFIX + "StatusTxt", "● " + status_str, x + 16, cur_y + 7, status_clr, 9, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PREFIX + "StatusTxt", "* " + status_str, x + 16, cur_y + 7, status_clr, 9, true, "Segoe UI");
 
    double spread_points = (Ask - Bid) / Point;
    color spread_clr = (spread_points <= InpMaxSpreadPoints) ? InpPanelTextColor : CLR_NEGATIVE;
