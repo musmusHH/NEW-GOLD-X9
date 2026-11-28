@@ -1282,7 +1282,11 @@ void RenderDashboard()
    //--- L-shaped layout: vertical arm (left) + bottom base
    int vw = 300;
    int vh = 430;
-   int bw = 880;
+   int cw = ChartGetInteger(0, CHART_WIDTH_IN_PIXELS);
+   if(cw <= 0) cw = 800;
+   int bw = cw - 280;
+   if(bw < 360) bw = 360;
+   if(bw > 880) bw = 880;
    int bh = 130;
 
    int x  = InpPanelX;
@@ -1511,56 +1515,69 @@ void UpdateEquityCurve()
 
 void RenderEquityCurve()
   {
-   const double EQ_RANGE_PCT = 0.5;
+   //--- clean up previous curve objects (segmented bars / old polyline)
+   for(int i = 0; i < EQ_MAX_SAMPLES; i++)
+      ObjectDelete(0, StringFormat("%sEQseg%d", GUI_PREFIX, i));
+   ObjectDelete(0, GUI_PREFIX + "EQbandHi");
+   if(ObjectFind(0, GUI_PREFIX + "EQpoly") >= 0)
+      ObjectDelete(0, GUI_PREFIX + "EQpoly");
+
+   int cw = ChartGetInteger(0, CHART_WIDTH_IN_PIXELS);
+   int chh = ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS);
+   if(cw <= 0) cw = 800;
+   if(chh <= 0) chh = 600;
+
+   //--- Bottom-right corner equity curve panel ---
+   int cpw = 240, cph = 92;
+   int cpx = cw - cpw - 12;
+   int cpy = chh - cph - 12;
+   CreateOrUpdateRect(GUI_PREFIX + "EQcpanel", cpx, cpy, cpw, cph, InpPanelBgColor, CLR_BORDER);
+   CreateOrUpdateRect(GUI_PREFIX + "EQcaccent", cpx, cpy, cpw, 3, InpPanelHeaderColor, InpPanelHeaderColor);
+   CreateOrUpdateText(GUI_PREFIX + "EQcttl",  "EQUITY CURVE", cpx + 10, cpy + 8,  InpPanelHeaderColor, 8, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PREFIX + "EQcval",  StringFormat("$%.2f", AccountEquity()), cpx + 10, cpy + 24, CLR_POSITIVE, 11, true, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "EQcstat", StringFormat("HI $%.2f  LO $%.2f  DD %.2f%%", m_eq_hi, m_eq_lo, m_eq_dd_pct), cpx + 10, cpy + 48, InpPanelTextColor, 7, false, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "EQcnote", "smooth equity line", cpx + 10, cpy + cph - 12, InpPanelMutedColor, 7, false, "Consolas");
 
    if(m_eq_count < 2)
-     {
-      for(int i = 0; i < EQ_MAX_SAMPLES; i++)
-        ObjectDelete(0, StringFormat("%sEQseg%d", GUI_PREFIX, i));
-      ObjectDelete(0, GUI_PREFIX + "EQbandHi");
-      ObjectDelete(0, GUI_PREFIX + "EQbandLo");
       return;
-     }
 
-   double ref = m_eq_val[m_eq_count - 1];
-   double rng  = MathMax(m_eq_hi - m_eq_lo, ref * EQ_RANGE_PCT / 100.0);
-   if(rng <= 0.0) rng = ref * 0.001;
-   double band_hi = ref + rng * 0.5;
-   double band_lo = ref - rng * 0.5;
+   //--- Map equity into the LOWER band of the visible price range (on-screen) ---
+   double pmin = ChartGetDouble(0, CHART_PRICE_MIN);
+   double pmax = ChartGetDouble(0, CHART_PRICE_MAX);
+   if(!(pmax > pmin)) pmax = pmin + 1.0;
+   double band_lo = pmin + (pmax - pmin) * 0.04;
+   double band_hi = pmin + (pmax - pmin) * 0.30;
    double span = band_hi - band_lo;
    if(span <= 0.0) span = 1.0;
-   double inv_range = 1.0 / MathMax(m_eq_hi - m_eq_lo, 1e-9);
 
-   for(int i = 0; i < m_eq_count - 1; i++)
-     {
-      double n1 = (m_eq_hi - m_eq_val[i]) * inv_range;
-      double n2 = (m_eq_hi - m_eq_val[i + 1]) * inv_range;
-      double p1 = band_lo + n1 * span;
-      double p2 = band_lo + n2 * span;
-      string nm = StringFormat("%sEQseg%d", GUI_PREFIX, i);
-      if(ObjectFind(0, nm) < 0)
-        {
-         ObjectCreate(0, nm, OBJ_TREND, 0, 0, 0);
-         ObjectSetInteger(0, nm, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-         ObjectSetInteger(0, nm, OBJPROP_STYLE, STYLE_SOLID);
-         ObjectSetInteger(0, nm, OBJPROP_WIDTH, 2);
-         ObjectSetInteger(0, nm, OBJPROP_BACK, false);
-         ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
-         ObjectSetInteger(0, nm, OBJPROP_HIDDEN, false);
-        }
-      ObjectSetInteger(0, nm, OBJPROP_TIME1, m_eq_time[i]);
-      ObjectSetDouble(0, nm, OBJPROP_PRICE1, p1);
-      ObjectSetInteger(0, nm, OBJPROP_TIME2, m_eq_time[i + 1]);
-      ObjectSetDouble(0, nm, OBJPROP_PRICE2, p2);
-      color seg_clr = (m_eq_val[i + 1] >= m_eq_val[i]) ? CLR_POSITIVE : CLR_NEGATIVE;
-      ObjectSetInteger(0, nm, OBJPROP_COLOR, seg_clr);
-     }
-   for(int i = m_eq_count - 1; i < EQ_MAX_SAMPLES; i++)
-      ObjectDelete(0, StringFormat("%sEQseg%d", GUI_PREFIX, i));
+   double eq_hi = m_eq_hi, eq_lo = m_eq_lo;
+   if(!(eq_hi > eq_lo)) eq_hi = eq_lo + 1.0;
+   double inv = 1.0 / (eq_hi - eq_lo);
 
-   DrawEqHLine(GUI_PREFIX + "EQbandHi", band_hi, C'90,100,140');
+   //--- Single smooth continuous polyline (EMA-like, one vivid color, no bars) ---
+   string nm = GUI_PREFIX + "EQpoly";
+   if(ObjectFind(0, nm) < 0)
+      {
+      ObjectCreate(0, nm, OBJ_POLYLINE, 0, 0, 0);
+      ObjectSetInteger(0, nm, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+      ObjectSetInteger(0, nm, OBJPROP_STYLE, STYLE_SOLID);
+      ObjectSetInteger(0, nm, OBJPROP_WIDTH, 2);
+      ObjectSetInteger(0, nm, OBJPROP_BACK, false);
+      ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
+      ObjectSetInteger(0, nm, OBJPROP_HIDDEN, false);
+      }
+   ObjectSetInteger(0, nm, OBJPROP_POINTS, m_eq_count);
+   for(int i = 0; i < m_eq_count; i++)
+      {
+      double n = (m_eq_val[i] - eq_lo) * inv;
+      double py = band_lo + n * span;
+      ObjectSetDouble(0, nm, OBJPROP_P0 + 2 * i,      m_eq_time[i]);
+      ObjectSetDouble(0, nm, OBJPROP_P0 + 2 * i + 1, py);
+      }
+   ObjectSetInteger(0, nm, OBJPROP_COLOR, CLR_POSITIVE);
+
+   //--- subtle baseline ---
    DrawEqHLine(GUI_PREFIX + "EQbandLo", band_lo, C'90,100,140');
-
   }
 
 void DrawEqHLine(string name, double price, color clr)
