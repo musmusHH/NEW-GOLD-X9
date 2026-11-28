@@ -1281,9 +1281,9 @@ void RenderDashboard()
   {
    //--- L-shaped layout: vertical arm (left) + bottom base
    int vw = 300;
-   int vh = 540;
+   int vh = 430;
    int bw = 880;
-   int bh = 170;
+   int bh = 130;
 
    int x  = InpPanelX;
    int y  = InpPanelY;
