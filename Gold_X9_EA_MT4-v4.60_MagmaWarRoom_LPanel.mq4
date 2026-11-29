@@ -1282,7 +1282,7 @@ void RenderDashboard()
    //--- L-shaped layout: vertical arm (left) + bottom base
    int vw = 300;
    int vh = 430;
-   int cw = ChartGetInteger(0, CHART_WIDTH_IN_PIXELS);
+   int cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS);
    if(cw <= 0) cw = 800;
    int bw = cw - 280;
    if(bw < 360) bw = 360;
@@ -1515,15 +1515,17 @@ void UpdateEquityCurve()
 
 void RenderEquityCurve()
   {
-   //--- clean up previous curve objects (segmented bars / old polyline)
+   //--- clean up previous curve objects (old bars + previous line) ---
    for(int i = 0; i < EQ_MAX_SAMPLES; i++)
-      ObjectDelete(0, StringFormat("%sEQseg%d", GUI_PREFIX, i));
+      {
+      ObjectDelete(0, StringFormat("%sEQseg%d",  GUI_PREFIX, i));
+      ObjectDelete(0, StringFormat("%sEQline%d", GUI_PREFIX, i));
+      }
    ObjectDelete(0, GUI_PREFIX + "EQbandHi");
-   if(ObjectFind(0, GUI_PREFIX + "EQpoly") >= 0)
-      ObjectDelete(0, GUI_PREFIX + "EQpoly");
+   ObjectDelete(0, GUI_PREFIX + "EQpoly");
 
-   int cw = ChartGetInteger(0, CHART_WIDTH_IN_PIXELS);
-   int chh = ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS);
+   int cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS);
+   int chh = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS);
    if(cw <= 0) cw = 800;
    if(chh <= 0) chh = 600;
 
@@ -1554,27 +1556,33 @@ void RenderEquityCurve()
    if(!(eq_hi > eq_lo)) eq_hi = eq_lo + 1.0;
    double inv = 1.0 / (eq_hi - eq_lo);
 
-   //--- Single smooth continuous polyline (EMA-like, one vivid color, no bars) ---
-   string nm = GUI_PREFIX + "EQpoly";
-   if(ObjectFind(0, nm) < 0)
+   //--- Single smooth continuous line: N-1 joined OBJ_TREND segments in one
+   //    vivid color (MQL4 has no polyline; same-color shared-endpoint
+   //    segments render as one continuous EMA-like line, not bars). ---
+   for(int i = 0; i < m_eq_count - 1; i++)
       {
-      ObjectCreate(0, nm, OBJ_POLYLINE, 0, 0, 0);
-      ObjectSetInteger(0, nm, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-      ObjectSetInteger(0, nm, OBJPROP_STYLE, STYLE_SOLID);
-      ObjectSetInteger(0, nm, OBJPROP_WIDTH, 2);
-      ObjectSetInteger(0, nm, OBJPROP_BACK, false);
-      ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
-      ObjectSetInteger(0, nm, OBJPROP_HIDDEN, false);
+      double p1 = band_lo + ((m_eq_val[i]    - eq_lo) * inv) * span;
+      double p2 = band_lo + ((m_eq_val[i + 1] - eq_lo) * inv) * span;
+      string nm = StringFormat("%sEQline%d", GUI_PREFIX, i);
+      if(ObjectFind(0, nm) < 0)
+         {
+         ObjectCreate(0, nm, OBJ_TREND, 0, m_eq_time[i], p1, m_eq_time[i + 1], p2);
+         ObjectSetInteger(0, nm, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+         ObjectSetInteger(0, nm, OBJPROP_STYLE, STYLE_SOLID);
+         ObjectSetInteger(0, nm, OBJPROP_WIDTH, 2);
+         ObjectSetInteger(0, nm, OBJPROP_BACK, false);
+         ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
+         ObjectSetInteger(0, nm, OBJPROP_HIDDEN, false);
+         }
+      else
+         {
+         ObjectSetDouble(0, nm, OBJPROP_PRICE1, p1);
+         ObjectSetDouble(0, nm, OBJPROP_PRICE2, p2);
+         ObjectSetTime(0, nm, OBJPROP_TIME1, m_eq_time[i]);
+         ObjectSetTime(0, nm, OBJPROP_TIME2, m_eq_time[i + 1]);
+         }
+      ObjectSetInteger(0, nm, OBJPROP_COLOR, CLR_POSITIVE);
       }
-   ObjectSetInteger(0, nm, OBJPROP_POINTS, m_eq_count);
-   for(int i = 0; i < m_eq_count; i++)
-      {
-      double n = (m_eq_val[i] - eq_lo) * inv;
-      double py = band_lo + n * span;
-      ObjectSetDouble(0, nm, OBJPROP_P0 + 2 * i,      m_eq_time[i]);
-      ObjectSetDouble(0, nm, OBJPROP_P0 + 2 * i + 1, py);
-      }
-   ObjectSetInteger(0, nm, OBJPROP_COLOR, CLR_POSITIVE);
 
    //--- subtle baseline ---
    DrawEqHLine(GUI_PREFIX + "EQbandLo", band_lo, C'90,100,140');
