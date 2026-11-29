@@ -200,6 +200,10 @@ int OnInit()
    m_eq_res_name      = "::GoldX9_Eq_" + IntegerToString(ChartID()) + "_" + IntegerToString(InpMagicNumber);
    m_show_swing_lines = InpShowSwingLines;
 
+   //--- Clean any stale GUI or legacy chart-space EQ trend lines from previous versions
+   ObjectsDeleteAll(0, GUI_PREFIX);
+   ObjectsDeleteAll(0, GUI_EQ_PREFIX);
+
    ArrayResize(m_eq_pixels, EQ_BMP_W * EQ_BMP_H);
    EqClearCanvas(EqMakeARGB(255, 20, 24, 36));
 
