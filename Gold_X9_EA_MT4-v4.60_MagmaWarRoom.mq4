@@ -1,5 +1,5 @@
 //+------------------------------------------------------------------+
-//|                                            Gold_X9_EA_MT4-v5.mq4 |
+//|                                            Gold_X9_EA_MT4-v4.60_MagmaWarRoom.mq4 |
 //|                                    Copyright 2026, Gold X9 System |
 //|                                   Gold Multi-Strategy Breakout EA |
 //+------------------------------------------------------------------+
@@ -87,7 +87,6 @@ extern int              InpPanelX              = 16;             // Left Panel X
 extern int              InpPanelY              = 26;             // Left Panel Y Position (Pixels)
 extern int              InpEqPanelMarginX      = 18;             // Equity Panel Right Margin (Pixels)
 extern int              InpEqPanelMarginY      = 18;             // Equity Panel Bottom Margin (Pixels)
-extern int              InpEqSampleSeconds     = 15;             // Live Equity Curve Sample Interval (Sec)
 
 extern string           InpHeader1             = "=== 1. Trade Setup ===";
 extern int              InpMagicNumber         = 909090;         // EA Base Magic Number
@@ -128,7 +127,7 @@ extern double           InpPendingExpiryHours  = 15.0;           // Pending Orde
 extern double           InpMinClearancePct     = 0.02;           // Min Clearance from Swing %
 
 //--- Equity Curve Bitmap Constants
-#define EQ_MAX_POINTS  240
+#define EQ_MAX_POINTS  500
 #define EQ_PANEL_W     486
 #define EQ_PANEL_H     250
 #define EQ_BMP_W       462
@@ -139,11 +138,13 @@ SubStrategyConfig m_strategies[9];
 StrategyRuntime   m_runtime[9];
 EquityPoint       m_eq_points[EQ_MAX_POINTS];
 int               m_eq_count             = 0;
+int               m_eq_closed_trades     = 0;
+int               m_last_history_total   = -1;
+bool              m_eq_dirty             = true;
 double            m_eq_start_balance     = 0.0;
 int               m_eq_filter_mode       = 0;     // 0=ALL, 1=TODAY
 bool              m_eq_show_hwm          = true;
 bool              m_eq_minimized         = false;
-datetime          m_last_eq_sample       = 0;
 uint              m_eq_pixels[];
 string            m_eq_res_name          = "";
 int               m_last_chart_w         = 0;
@@ -331,7 +332,7 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
      {
       ObjectSetInteger(0, sparam, OBJPROP_STATE, false);
       CloseAllPositionsAndOrders();
-      RecordLiveEquitySample(true);
+      SyncClosedTradeEquityCurve(true);
       RenderDashboard();
       if(InpShowEquityPanel) RenderEquityCurvePanel();
       ChartRedraw(0);
@@ -341,7 +342,7 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
      {
       ObjectSetInteger(0, sparam, OBJPROP_STATE, false);
       ClosePositionsByType(OP_BUY);
-      RecordLiveEquitySample(true);
+      SyncClosedTradeEquityCurve(true);
       RenderDashboard();
       if(InpShowEquityPanel) RenderEquityCurvePanel();
       ChartRedraw(0);
@@ -350,7 +351,7 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
      {
       ObjectSetInteger(0, sparam, OBJPROP_STATE, false);
       ClosePositionsByType(OP_SELL);
-      RecordLiveEquitySample(true);
+      SyncClosedTradeEquityCurve(true);
       RenderDashboard();
       if(InpShowEquityPanel) RenderEquityCurvePanel();
       ChartRedraw(0);
@@ -603,6 +604,7 @@ void OnTick()
       m_initial_daily_equity = AccountEquity();
       m_last_day_bar = today_bar;
       m_daily_halted = false;
+      m_eq_dirty = true;
       if(!IsTesting() && !IsOptimization())
         {
          GlobalVariableSet(m_gv_prefix + "DAY", (double)today_bar);
@@ -619,14 +621,16 @@ void OnTick()
      }
 
    bool can_render = (!IsTesting() || IsVisualMode());
-   RecordLiveEquitySample(false);
+   bool eq_updated = SyncClosedTradeEquityCurve(false);
 
    if(CheckDrawdownBreach())
      {
-      if(can_render && (TimeCurrent() - m_last_panel_update >= 1))
+      if(SyncClosedTradeEquityCurve(false))
+         eq_updated = true;
+      if(can_render && (eq_updated || m_eq_dirty || (TimeCurrent() - m_last_panel_update >= 1)))
         {
          if(InpShowPanel) RenderDashboard();
-         if(InpShowEquityPanel) RenderEquityCurvePanel();
+         if(InpShowEquityPanel && (eq_updated || m_eq_dirty)) RenderEquityCurvePanel();
          ChartRedraw(0);
          m_last_panel_update = TimeCurrent();
         }
@@ -651,13 +655,17 @@ void OnTick()
         }
      }
 
-   if(can_render && (TimeCurrent() - m_last_panel_update >= 1))
+   //--- Re-check history after trade management in case a trade just closed
+   if(SyncClosedTradeEquityCurve(false))
+      eq_updated = true;
+
+   if(can_render && (eq_updated || m_eq_dirty || (TimeCurrent() - m_last_panel_update >= 1)))
      {
       if(m_show_swing_lines)
          RenderSwingLines();
       if(InpShowPanel)
          RenderDashboard();
-      if(InpShowEquityPanel)
+      if(InpShowEquityPanel && (eq_updated || m_eq_dirty))
          RenderEquityCurvePanel();
       ChartRedraw(0);
       m_last_panel_update = TimeCurrent();
@@ -1637,11 +1645,12 @@ void DrawProgressBar(string prefix, int x, int y, int w, string label, double va
   }
 
 //+------------------------------------------------------------------+
-//| Seed Equity Curve from Closed EA Trade History                   |
+//| Build Equity Curve Strictly from Closed EA Trades                |
 //+------------------------------------------------------------------+
 void SeedEquityHistory()
   {
-   m_eq_count = 0;
+   m_eq_count         = 0;
+   m_eq_closed_trades = 0;
 
    //--- Collect closed trades for this symbol & EA magic range
    datetime close_times[];
@@ -1650,6 +1659,8 @@ void SeedEquityHistory()
    double   total_closed_net = 0.0;
 
    int hist_total = OrdersHistoryTotal();
+   m_last_history_total = hist_total;
+
    for(int i = 0; i < hist_total; i++)
      {
       if(!OrderSelect(i, SELECT_BY_POS, MODE_HISTORY))
@@ -1687,19 +1698,19 @@ void SeedEquityHistory()
       trade_nets[p + 1]  = kn;
      }
 
-   double cur_bal = AccountBalance();
-   double cur_eq  = AccountEquity();
+   double cur_bal   = AccountBalance();
    double start_bal = cur_bal - total_closed_net;
    if(start_bal <= 0.0)
-      start_bal = MathMax(cur_bal, cur_eq);
+      start_bal = cur_bal;
    m_eq_start_balance = start_bal;
+   m_eq_closed_trades = closed_cnt;
 
-   //--- Starting anchor point
+   //--- Point 0: Starting Balance before Trade #1 (strictly closed-trade anchor)
    datetime t0 = (closed_cnt > 0) ? (close_times[0] - 60) : TimeCurrent();
    AppendEquityPoint(t0, start_bal, start_bal, start_bal);
 
-   //--- Replay closed trades (downsample cleanly if > EQ_MAX_POINTS - 10)
-   int max_hist_pts = EQ_MAX_POINTS - 10;
+   //--- Replay ONLY closed trades (downsample cleanly if > EQ_MAX_POINTS - 2)
+   int max_hist_pts   = EQ_MAX_POINTS - 2;
    double running_bal = start_bal;
    double running_hwm = start_bal;
 
@@ -1715,7 +1726,7 @@ void SeedEquityHistory()
      }
    else
      {
-      double step = (double)closed_cnt / (double)max_hist_pts;
+      double step  = (double)closed_cnt / (double)max_hist_pts;
       int next_idx = 0;
       for(int k = 0; k < closed_cnt; k++)
         {
@@ -1730,10 +1741,7 @@ void SeedEquityHistory()
         }
      }
 
-   //--- Append current live state
-   double live_hwm = MathMax(running_hwm, MathMax(cur_bal, MathMax(cur_eq, m_peak_equity)));
-   AppendEquityPoint(TimeCurrent(), cur_bal, cur_eq, live_hwm);
-   m_last_eq_sample = TimeCurrent();
+   m_eq_dirty = true;
   }
 
 //+------------------------------------------------------------------+
@@ -1755,53 +1763,27 @@ void AppendEquityPoint(datetime pt_time, double pt_bal, double pt_eq, double pt_
   }
 
 //+------------------------------------------------------------------+
-//| Record Live Equity/Balance Tick Sample (Throttled)               |
+//| Detect Closed Trade Events & Sync Curve (Zero Tick/Float Noise)  |
 //+------------------------------------------------------------------+
-void RecordLiveEquitySample(bool force)
+bool SyncClosedTradeEquityCurve(bool force)
   {
-   datetime now = TimeCurrent();
-   double bal   = AccountBalance();
-   double eq    = AccountEquity();
-   double hwm   = MathMax(m_peak_equity, MathMax(bal, eq));
+   int cur_hist = OrdersHistoryTotal();
+   if(!force && cur_hist == m_last_history_total)
+      return false;
 
-   if(m_eq_count <= 0)
-     {
-      m_eq_start_balance = bal;
-      AppendEquityPoint(now, bal, eq, hwm);
-      m_last_eq_sample = now;
-      return;
-     }
-
-   int last_idx = m_eq_count - 1;
-   if(m_eq_points[last_idx].hwm > hwm)
-      hwm = m_eq_points[last_idx].hwm;
-
-   int sample_sec = MathMax(1, InpEqSampleSeconds);
-   double eq_diff = MathAbs(eq - m_eq_points[last_idx].equity);
-   double bal_diff = MathAbs(bal - m_eq_points[last_idx].balance);
-   double move_thresh = MathMax(0.50, bal * 0.0005);
-
-   if(force || (now - m_last_eq_sample >= sample_sec) || eq_diff >= move_thresh || bal_diff >= 0.01)
-     {
-      AppendEquityPoint(now, bal, eq, hwm);
-      m_last_eq_sample = now;
-     }
-   else
-     {
-      //--- Keep latest sample live-updated without flooding array
-      m_eq_points[last_idx].time    = now;
-      m_eq_points[last_idx].balance = bal;
-      m_eq_points[last_idx].equity  = eq;
-      m_eq_points[last_idx].hwm     = hwm;
-     }
+   int prev_closed = m_eq_closed_trades;
+   SeedEquityHistory();
+   return (force || m_eq_closed_trades != prev_closed);
   }
 
 //+------------------------------------------------------------------+
 //| Bottom-Right Equity Curve Analytics Widget (OBJ_BITMAP_LABEL)    |
-//| Draws 100% INSIDE the panel — NEVER draws lines on the chart!    |
+//| Counts ONLY closed trades; draws 100% INSIDE the panel!          |
 //+------------------------------------------------------------------+
 void RenderEquityCurvePanel()
   {
+   m_eq_dirty = false;
+
    int chart_w = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
    int chart_h = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
    if(chart_w <= 0) chart_w = 1280;
@@ -1814,25 +1796,25 @@ void RenderEquityCurvePanel()
    if(ex < 12) ex = 12;
    if(ey < 26) ey = 26;
 
-   //--- Compute performance stats
+   //--- Compute closed-trade performance stats
    double hist_gp = 0.0, hist_gl = 0.0;
    int    hist_wins = 0, hist_losses = 0;
    GetAllTimeStats(hist_gp, hist_gl, hist_wins, hist_losses);
    double pf = (hist_gl > 0.001) ? (hist_gp / hist_gl) : (hist_gp > 0.001 ? 9.99 : 0.0);
    double wr = (hist_wins + hist_losses > 0) ? (100.0 * (double)hist_wins / (double)(hist_wins + hist_losses)) : 0.0;
 
-   //--- Minimized Equity Bar
+   //--- Minimized Equity Bar (Closed Equity Only)
    if(m_eq_minimized)
      {
-      double cur_eq  = AccountEquity();
-      double base_eq = (m_eq_start_balance > 0.0) ? m_eq_start_balance : AccountBalance();
-      double roi_min = (base_eq > 0.0) ? ((cur_eq - base_eq) / base_eq) * 100.0 : 0.0;
-      color  roi_clr = (roi_min >= 0.0) ? CLR_POSITIVE : CLR_NEGATIVE;
+      double closed_cur = (m_eq_count > 0) ? m_eq_points[m_eq_count - 1].equity : AccountBalance();
+      double base_eq    = (m_eq_start_balance > 0.0) ? m_eq_start_balance : AccountBalance();
+      double roi_min    = (base_eq > 0.0) ? ((closed_cur - base_eq) / base_eq) * 100.0 : 0.0;
+      color  roi_clr    = (roi_min >= 0.0) ? CLR_POSITIVE : CLR_NEGATIVE;
 
       CreateOrUpdateRect(GUI_EQ_PREFIX + "Bg", ex, ey, ew, eh, InpPanelBgColor, CLR_BORDER);
       CreateOrUpdateRect(GUI_EQ_PREFIX + "AccentTop", ex, ey, ew, 3, CLR_LIME, CLR_LIME);
-      CreateOrUpdateText(GUI_EQ_PREFIX + "Title", "EQUITY CURVE ANALYTICS", ex + 12, ey + 10, CLR_WHITE, 9, true, "Segoe UI");
-      CreateOrUpdateTextAnchored(GUI_EQ_PREFIX + "MiniROI", StringFormat("EQ $%.2f (%+.2f%%)", cur_eq, roi_min), ex + ew - 40, ey + 10, roi_clr, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateText(GUI_EQ_PREFIX + "Title", "EQUITY CURVE (CLOSED)", ex + 12, ey + 10, CLR_WHITE, 9, true, "Segoe UI");
+      CreateOrUpdateTextAnchored(GUI_EQ_PREFIX + "MiniROI", StringFormat("$%.2f (%+.2f%% | %dT)", closed_cur, roi_min, m_eq_closed_trades), ex + ew - 40, ey + 10, roi_clr, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
       CreateOrUpdateButtonEx(GUI_EQ_PREFIX + "BtnEqMin", "+", ex + ew - 30, ey + 7, 22, 20, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 10);
       return;
      }
@@ -1842,7 +1824,7 @@ void RenderEquityCurvePanel()
    CreateOrUpdateRect(GUI_EQ_PREFIX + "AccentTop", ex, ey, ew, 3, CLR_LIME, CLR_LIME);
 
    //--- Header & Interactive Filter Buttons (ALL / TODAY / HWM / -)
-   CreateOrUpdateText(GUI_EQ_PREFIX + "Title", "EQUITY CURVE ANALYTICS", ex + 12, ey + 10, CLR_WHITE, 9, true, "Segoe UI");
+   CreateOrUpdateText(GUI_EQ_PREFIX + "Title", "EQUITY CURVE (CLOSED TRADES)", ex + 12, ey + 10, CLR_WHITE, 9, true, "Segoe UI");
 
    color all_bg   = (m_eq_filter_mode == 0) ? InpPanelHeaderColor : CLR_BTN_BG;
    color all_fg   = (m_eq_filter_mode == 0) ? CLR_WHITE : InpPanelMutedColor;
@@ -1861,65 +1843,86 @@ void RenderEquityCurvePanel()
    CreateOrUpdateButtonEx(GUI_EQ_PREFIX + "BtnHWM",   "HWM",   ex + ew - 84,  ey + 8, 48, 18, hwm_bg, hwm_fg, hwm_bd, 7);
    CreateOrUpdateButtonEx(GUI_EQ_PREFIX + "BtnEqMin", "-",     ex + ew - 30,  ey + 8, 22, 18, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 9);
 
-   //--- Build filtered point slice (ALL or TODAY)
+   //--- Build filtered closed-trade slice (ALL or TODAY)
    datetime day_start = iTime(Symbol(), PERIOD_D1, 0);
-   double   s_bal[];
    double   s_eq[];
    double   s_hwm[];
    int      n = 0;
+   int      closed_in_slice = 0;
 
-   for(int i = 0; i < m_eq_count; i++)
+   if(m_eq_filter_mode == 0)
      {
-      if(m_eq_filter_mode == 1 && m_eq_points[i].time < day_start)
-         continue;
-      ArrayResize(s_bal, n + 1);
-      ArrayResize(s_eq,  n + 1);
-      ArrayResize(s_hwm, n + 1);
-      s_bal[n] = m_eq_points[i].balance;
-      s_eq[n]  = m_eq_points[i].equity;
-      s_hwm[n] = m_eq_points[i].hwm;
-      n++;
+      // ALL closed trades (Point 0 = start balance, Points 1..N = each trade close)
+      for(int i = 0; i < m_eq_count; i++)
+        {
+         ArrayResize(s_eq,  n + 1);
+         ArrayResize(s_hwm, n + 1);
+         s_eq[n]  = m_eq_points[i].equity;
+         s_hwm[n] = m_eq_points[i].hwm;
+         n++;
+        }
+      closed_in_slice = m_eq_closed_trades;
+     }
+   else
+     {
+      // TODAY closed trades: anchor at closed balance right before today's first closed trade
+      double today_anchor = (m_eq_count > 0) ? m_eq_points[m_eq_count - 1].equity : AccountBalance();
+      for(int i = 0; i < m_eq_count; i++)
+        {
+         if(m_eq_points[i].time < day_start)
+            today_anchor = m_eq_points[i].equity;
+        }
+      ArrayResize(s_eq, 1); ArrayResize(s_hwm, 1);
+      s_eq[0]  = today_anchor;
+      s_hwm[0] = today_anchor;
+      n = 1;
+
+      double day_peak = today_anchor;
+      for(int i = 1; i < m_eq_count; i++)
+        {
+         if(m_eq_points[i].time < day_start)
+            continue;
+         if(m_eq_points[i].equity > day_peak)
+            day_peak = m_eq_points[i].equity;
+         ArrayResize(s_eq,  n + 1);
+         ArrayResize(s_hwm, n + 1);
+         s_eq[n]  = m_eq_points[i].equity;
+         s_hwm[n] = day_peak;
+         n++;
+         closed_in_slice++;
+        }
      }
 
-   //--- Guarantee at least 2 points so flat line / live tick always renders cleanly
+   //--- If 0 trades closed yet, draw flat closed-balance baseline (NO floating jitter)
    if(n == 0)
      {
       double cb = AccountBalance();
-      double ce = AccountEquity();
-      double ch = MathMax(m_peak_equity, MathMax(cb, ce));
-      ArrayResize(s_bal, 2); ArrayResize(s_eq, 2); ArrayResize(s_hwm, 2);
-      s_bal[0] = (m_eq_filter_mode == 1 && m_initial_daily_equity > 0.0) ? m_initial_daily_equity : cb;
-      s_eq[0]  = s_bal[0];
-      s_hwm[0] = s_bal[0];
-      s_bal[1] = cb;
-      s_eq[1]  = ce;
-      s_hwm[1] = MathMax(s_bal[0], ch);
+      ArrayResize(s_eq, 2); ArrayResize(s_hwm, 2);
+      s_eq[0] = cb; s_hwm[0] = cb;
+      s_eq[1] = cb; s_hwm[1] = cb;
       n = 2;
      }
    else if(n == 1)
      {
-      ArrayResize(s_bal, 2); ArrayResize(s_eq, 2); ArrayResize(s_hwm, 2);
-      s_bal[1] = AccountBalance();
-      s_eq[1]  = AccountEquity();
-      s_hwm[1] = MathMax(s_hwm[0], MathMax(s_bal[1], s_eq[1]));
+      ArrayResize(s_eq, 2); ArrayResize(s_hwm, 2);
+      s_eq[1]  = s_eq[0];
+      s_hwm[1] = s_hwm[0];
       n = 2;
      }
 
-   //--- Compute min/max, ROI, Peak, and Max DD across displayed slice
-   double start_eq = s_eq[0];
-   double cur_eq   = s_eq[n - 1];
-   double v_min    = s_eq[0];
-   double v_max    = s_eq[0];
-   double peak_run = s_eq[0];
-   double max_dd   = 0.0;
+   //--- Compute min/max, ROI, Peak, and Max DD across closed-trade slice
+   double start_eq   = s_eq[0];
+   double cur_eq     = s_eq[n - 1];
+   double v_min      = s_eq[0];
+   double v_max      = s_eq[0];
+   double peak_run   = s_eq[0];
+   double max_dd     = 0.0;
    double slice_peak = s_eq[0];
 
    for(int i = 0; i < n; i++)
      {
-      if(s_eq[i]  < v_min) v_min = s_eq[i];
-      if(s_bal[i] < v_min) v_min = s_bal[i];
-      if(s_eq[i]  > v_max) v_max = s_eq[i];
-      if(s_bal[i] > v_max) v_max = s_bal[i];
+      if(s_eq[i] < v_min) v_min = s_eq[i];
+      if(s_eq[i] > v_max) v_max = s_eq[i];
       if(m_eq_show_hwm && s_hwm[i] > v_max) v_max = s_hwm[i];
       if(s_eq[i] > slice_peak) slice_peak = s_eq[i];
 
@@ -1948,7 +1951,7 @@ void RenderEquityCurvePanel()
    double roi_pct  = (start_eq > 0.0) ? (net_gain / start_eq) * 100.0 : 0.0;
    bool   is_up    = (net_gain >= 0.0);
 
-   //--- Rasterize Equity Curve into ARGB pixel array (100% INSIDE panel!)
+   //--- Rasterize Closed-Trade Equity Curve into ARGB pixel array (100% INSIDE panel!)
    int pad_l = 8;
    int pad_r = 58;
    int pad_t = 24;
@@ -1961,8 +1964,7 @@ void RenderEquityCurvePanel()
    uint argb_bg     = EqMakeARGB(255, 20, 24, 36);    // #141824
    uint argb_border = EqMakeARGB(255, 54, 60, 78);    // #363C4E
    uint argb_grid   = EqMakeARGB(255, 35, 41, 58);    // #23293A
-   uint argb_base   = EqMakeARGB(255, 86, 94, 114);   // Baseline dashed
-   uint argb_bal    = EqMakeARGB(255, 96, 165, 250);  // #60A5FA Balance Blue
+   uint argb_base   = EqMakeARGB(255, 86, 94, 114);   // Starting balance dashed
    uint argb_hwm    = EqMakeARGB(255, 247, 166, 0);   // #F7A600 HWM Amber
    uint argb_eq     = is_up ? EqMakeARGB(255, 38, 166, 154) : EqMakeARGB(255, 242, 54, 69);
    uchar fill_r     = is_up ? (uchar)38  : (uchar)242;
@@ -1973,8 +1975,7 @@ void RenderEquityCurvePanel()
    EqClearCanvas(argb_bg);
    EqDrawRectOutline(0, 0, EQ_BMP_W, EQ_BMP_H, argb_border);
    EqFillRect(8,   9, 10, 2, argb_eq);
-   EqFillRect(72,  9, 10, 2, argb_bal);
-   EqFillRect(146, 9, 10, 2, m_eq_show_hwm ? argb_hwm : argb_border);
+   EqFillRect(96,  9, 10, 2, m_eq_show_hwm ? argb_hwm : argb_border);
 
    // 2) Dotted horizontal & vertical gridlines
    int grid_steps = 4;
@@ -1989,29 +1990,26 @@ void RenderEquityCurvePanel()
       EqDrawVLineDashed(vx, plot_y, plot_y + plot_h, argb_grid, 2, 4);
      }
 
-   // 3) Starting Equity Dashed Baseline
+   // 3) Starting Balance Dashed Baseline
    int base_y = EqValToY(start_eq, v_min, v_max, plot_y, plot_h);
    EqDrawHLineDashed(plot_x, plot_x + plot_w, base_y, argb_base, 4, 4);
 
-   // 4) Precompute pixel coordinates for Equity, Balance, HWM
+   // 4) Precompute pixel coordinates for Closed Equity & HWM
    int px_arr[];
    int py_eq[];
-   int py_bal[];
    int py_hwm[];
    ArrayResize(px_arr, n);
    ArrayResize(py_eq,  n);
-   ArrayResize(py_bal, n);
    ArrayResize(py_hwm, n);
 
    for(int i = 0; i < n; i++)
      {
       px_arr[i] = plot_x + (int)MathRound(((double)i / (double)(n - 1)) * (double)plot_w);
       py_eq[i]  = EqValToY(s_eq[i],  v_min, v_max, plot_y, plot_h);
-      py_bal[i] = EqValToY(s_bal[i], v_min, v_max, plot_y, plot_h);
       py_hwm[i] = EqValToY(s_hwm[i], v_min, v_max, plot_y, plot_h);
      }
 
-   // 5) Vertical Gradient Area Fill Under Equity Curve
+   // 5) Vertical Gradient Area Fill Under Closed Equity Curve
    int bottom_y = plot_y + plot_h;
    for(int i = 0; i < n - 1; i++)
      {
@@ -2045,21 +2043,17 @@ void RenderEquityCurvePanel()
         }
      }
 
-   // 7) Balance Curve (1px slate blue)
-   for(int i = 0; i < n - 1; i++)
-      EqDrawLine(px_arr[i], py_bal[i], px_arr[i + 1], py_bal[i + 1], argb_bal, 1);
-
-   // 8) Equity Curve (2px bold teal / red)
+   // 7) Closed-Trade Equity Curve (2px bold teal / red)
    for(int i = 0; i < n - 1; i++)
       EqDrawLine(px_arr[i], py_eq[i], px_arr[i + 1], py_eq[i + 1], argb_eq, 2);
 
-   // 9) Live Current Equity Marker Dot (7x7 with crisp white outline)
+   // 8) Closed-Trade Endpoint Marker (7x7 with crisp white outline)
    int lx = px_arr[n - 1];
    int ly = py_eq[n - 1];
    EqFillRect(lx - 3, ly - 3, 7, 7, argb_eq);
    EqDrawRectOutline(lx - 3, ly - 3, 7, 7, EqMakeARGB(255, 255, 255, 255));
 
-   // 10) Upload ARGB Pixel Buffer to MT4 Memory Resource & Bind to OBJ_BITMAP_LABEL
+   // 9) Upload ARGB Pixel Buffer to MT4 Memory Resource & Bind to OBJ_BITMAP_LABEL
    int canvas_x = ex + 12;
    int canvas_y = ey + 34;
    string bmp_name = GUI_EQ_PREFIX + "Canvas";
@@ -2084,13 +2078,12 @@ void RenderEquityCurvePanel()
      }
 
    //--- Crisp OBJ_LABEL Overlays Inside Canvas Borders
-   // Top Legend (color bars drawn directly onto bitmap above)
-   CreateOrUpdateText(GUI_EQ_PREFIX + "LegEq",  "EQUITY",  canvas_x + 22,  canvas_y + 4, is_up ? CLR_LIME : CLR_NEGATIVE, 7, true,  "Consolas");
-   CreateOrUpdateText(GUI_EQ_PREFIX + "LegBal", "BALANCE", canvas_x + 86,  canvas_y + 4, CLR_INFO, 7, false, "Consolas");
-   CreateOrUpdateText(GUI_EQ_PREFIX + "LegHwm", "HWM",     canvas_x + 160, canvas_y + 4, m_eq_show_hwm ? CLR_WARNING : CLR_BORDER, 7, false, "Consolas");
+   ObjectDelete(0, GUI_EQ_PREFIX + "LegBal");
+   CreateOrUpdateText(GUI_EQ_PREFIX + "LegEq",  "CLOSED EQ", canvas_x + 22,  canvas_y + 4, is_up ? CLR_LIME : CLR_NEGATIVE, 7, true, "Consolas");
+   CreateOrUpdateText(GUI_EQ_PREFIX + "LegHwm", "HWM",       canvas_x + 110, canvas_y + 4, m_eq_show_hwm ? CLR_WARNING : CLR_BORDER, 7, false, "Consolas");
    CreateOrUpdateTextAnchored(GUI_EQ_PREFIX + "LegROI", StringFormat("%+.2f%% | PF %.2f", roi_pct, pf), canvas_x + EQ_BMP_W - 8, canvas_y + 4, is_up ? CLR_POSITIVE : CLR_NEGATIVE, 7, true, "Consolas", ANCHOR_RIGHT_UPPER);
 
-   // Right Y-Axis Scale Ticks + Live Value Badge (auto-hides overlapping ticks!)
+   // Right Y-Axis Scale Ticks + Closed Equity Value Badge (auto-hides overlapping ticks!)
    int tag_y = (int)MathMax((double)(plot_y + 7), MathMin((double)(plot_y + plot_h - 7), (double)ly));
    for(int g = 0; g <= grid_steps; g++)
      {
@@ -2109,10 +2102,10 @@ void RenderEquityCurvePanel()
 
    // Bottom Canvas Axis Captions
    CreateOrUpdateText(GUI_EQ_PREFIX + "BotStart", StringFormat("START %s", FormatCompactMoney(start_eq)), canvas_x + plot_x, canvas_y + EQ_BMP_H - 15, InpPanelMutedColor, 7, false, "Consolas");
-   CreateOrUpdateTextAnchored(GUI_EQ_PREFIX + "BotMid", StringFormat("%d SAMPLES (%s)", n, (m_eq_filter_mode == 0 ? "ALL" : "TODAY")), canvas_x + plot_x + plot_w / 2, canvas_y + EQ_BMP_H - 15, InpPanelMutedColor, 7, false, "Consolas", ANCHOR_UPPER);
+   CreateOrUpdateTextAnchored(GUI_EQ_PREFIX + "BotMid", StringFormat("%d CLOSED TRADES (%s)", closed_in_slice, (m_eq_filter_mode == 0 ? "ALL" : "TODAY")), canvas_x + plot_x + plot_w / 2, canvas_y + EQ_BMP_H - 15, InpPanelMutedColor, 7, false, "Consolas", ANCHOR_UPPER);
    CreateOrUpdateTextAnchored(GUI_EQ_PREFIX + "BotPeak", StringFormat("PEAK %s", FormatCompactMoney(slice_peak)), canvas_x + plot_x + plot_w, canvas_y + EQ_BMP_H - 15, CLR_WARNING, 7, false, "Consolas", ANCHOR_RIGHT_UPPER);
 
-   //--- Bottom 4-Column Performance Stats Strip
+   //--- Bottom 4-Column Performance Stats Strip (Closed Trades Only)
    int sy = ey + 210;
    int sw_total = ew - 24;
    int sw_col   = sw_total / 4;
