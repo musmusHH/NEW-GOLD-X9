@@ -1881,8 +1881,8 @@ void RenderEquityCurve()
          {
          ObjectSetDouble(0, nm, OBJPROP_PRICE1, p1);
          ObjectSetDouble(0, nm, OBJPROP_PRICE2, p2);
-         ObjectSetDouble(0, nm, OBJPROP_TIME1, m_eq_time[i]);
-         ObjectSetDouble(0, nm, OBJPROP_TIME2, m_eq_time[i + 1]);
+         ObjectSetInteger(0, nm, OBJPROP_TIME1, m_eq_time[i]);
+         ObjectSetInteger(0, nm, OBJPROP_TIME2, m_eq_time[i + 1]);
          }
       ObjectSetInteger(0, nm, OBJPROP_COLOR, CLR_POSITIVE);
       }
