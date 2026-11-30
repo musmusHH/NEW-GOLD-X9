@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.15"
+#property version   "5.16"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "v5.15: HTML report uses harvested trades, refreshes every minute while testing, and is finalised even if the tester is stopped."
+#property description "v5.16: HTML report written to BOTH MQL4\\Files and Common\\Files, path printed at test start, snapshots from the first trade."
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -269,6 +269,13 @@ int OnInit()
 
    if(InpApplyChartTheme)
       ApplySlateChartTheme();
+
+   if(IsTesting() && InpGenerateHtmlReport && !IsOptimization())
+     {
+      Print("Gold X9 HTML report will be saved as: ", ReportBaseName(), ".html");
+      Print("  -> ", TerminalInfoString(TERMINAL_DATA_PATH), "\\MQL4\\Files\\");
+      Print("  -> ", TerminalInfoString(TERMINAL_COMMONDATA_PATH), "\\Files\\");
+     }
 
    m_gv_prefix        = StringFormat("GX9_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
    m_eq_res_name      = "::GoldX9_Eq_" + IntegerToString(ChartID()) + "_" + IntegerToString(InpMagicNumber);
@@ -3140,19 +3147,27 @@ string RepSvgDonut(double pct, string center_txt)
   }
 
 //--- File writer (Common\Files first, then local MQL4\Files)
-bool RepWriteFile(string base_name, string content, bool final_report)
+string ReportBaseName()
   {
-   string fname = base_name + ".html";
-   bool   used_common = true;
-   int h = FileOpen(fname, FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   string base = InpHtmlReportName + "_" + Symbol();
+   StringReplace(base, ".", "_");
+   StringReplace(base, ":", "_");
+   StringReplace(base, " ", "_");
+   return base;
+  }
+
+bool RepWriteTo(string fname, string content, bool common_folder)
+  {
+   int flags = FILE_WRITE|FILE_TXT|FILE_ANSI;
+   if(common_folder)
+      flags = flags | FILE_COMMON;
+
+   int h = FileOpen(fname, flags);
    if(h == INVALID_HANDLE)
      {
-      used_common = false;
-      h = FileOpen(fname, FILE_WRITE|FILE_TXT|FILE_ANSI);
-     }
-   if(h == INVALID_HANDLE)
-     {
-      Print("Gold X9 HTML report: cannot create ", fname, " (error ", GetLastError(), ")");
+      Print("Gold X9 HTML report: cannot create ", fname,
+            (common_folder ? " in Common\\Files" : " in MQL4\\Files"),
+            " (error ", GetLastError(), ")");
       return(false);
      }
 
@@ -3166,19 +3181,38 @@ bool RepWriteFile(string base_name, string content, bool final_report)
       pos += chunk;
      }
    FileClose(h);
+   return(true);
+  }
+
+bool RepWriteFile(string base_name, string content, bool final_report)
+  {
+   string fname = base_name + ".html";
+
+   //--- always write BOTH places so the file is easy to find
+   bool ok_local  = RepWriteTo(fname, content, false);   // <terminal data>\MQL4\Files
+   bool ok_common = RepWriteTo(fname, content, true);    // Common\Files
+
+   bool ex_local  = FileIsExist(fname, 0);
+   bool ex_common = FileIsExist(fname, FILE_COMMON);
 
    if(final_report)
      {
       Print("================================================================");
       Print("Gold X9 HTML BACKTEST REPORT WRITTEN: ", fname);
-      if(used_common)
-         Print("Look in: ", TerminalInfoString(TERMINAL_COMMONDATA_PATH), "\\Files\\", fname);
-      else
-         Print("Look in: ", TerminalInfoString(TERMINAL_DATA_PATH), "\\MQL4\\Files\\", fname);
+      Print("  1) MQL4\\Files : ", TerminalInfoString(TERMINAL_DATA_PATH), "\\MQL4\\Files\\", fname,
+            ok_local ? (ex_local ? "   [OK, verified on disk]" : "   [written, not verifiable]") : "   [WRITE FAILED]");
+      Print("  2) Common      : ", TerminalInfoString(TERMINAL_COMMONDATA_PATH), "\\Files\\", fname,
+            ok_common ? (ex_common ? "   [OK, verified on disk]" : "   [written, not verifiable]") : "   [WRITE FAILED]");
+      Print("MetaTrader menu: File > Open Data Folder > MQL4 > Files");
       Print("Open the .html file with any web browser (works offline).");
       Print("================================================================");
      }
-   return(true);
+   else
+     {
+      if(!ex_local && !ex_common)
+         Print("Gold X9 HTML snapshot: no file visible yet (local=", ok_local, " common=", ok_common, ")");
+     }
+   return(ok_local || ok_common);
   }
 
 //+------------------------------------------------------------------+
@@ -3332,10 +3366,10 @@ void MaybeSnapshotReport()
    if(!InpGenerateHtmlReport) return;
    if(!IsTesting())           return;
    if(IsOptimization())       return;
-   if(m_rep_n < 5)            return;
+   if(m_rep_n < 1)            return;
 
    uint now_ms = GetTickCount();
-   if(m_rep_snap_ms > 0 && (now_ms - m_rep_snap_ms) < 60000)
+   if(m_rep_snap_ms > 0 && (now_ms - m_rep_snap_ms) < 30000)
       return;
    m_rep_snap_ms = now_ms;
 
@@ -3799,13 +3833,8 @@ void GenerateBacktestHtmlReport(bool final_report)
    H += "All figures are net of commission and swap, closed EA trades only (symbol " + Symbol() + ", magic " + IntegerToString(InpMagicNumber + 1) + ".." + IntegerToString(InpMagicNumber + 9) + ").</div>";
    H += "</div></body></html>";
 
-   //--- 9) File name + write
-   string base = InpHtmlReportName + "_" + Symbol();
-   StringReplace(base, ".", "_");
-   StringReplace(base, ":", "_");
-   StringReplace(base, " ", "_");
-
-   RepWriteFile(base, H, final_report);
+   //--- 9) File name + write (MQL4\Files AND Common\Files)
+   RepWriteFile(ReportBaseName(), H, final_report);
    if(final_report)
       Print("Gold X9 report data: history=", m_rep_hist_total, " EA trades=", n,
             " other-symbol=", m_rep_other_sym, " other-magic=", m_rep_bad_magic,
