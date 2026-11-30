@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.16"
+#property version   "5.17"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "v5.16: HTML report written to BOTH MQL4\\Files and Common\\Files, path printed at test start, snapshots from the first trade."
+#property description "v5.17: SAVE HTML button on the panel for live accounts + report in MQL4\\Files and Common\\Files."
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -488,6 +488,12 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
       if(InpShowEquityPanel) RenderEquityCurvePanel();
       ChartRedraw(0);
      }
+   else if(sparam == GUI_PREFIX + "BtnSaveReport")
+     {
+      ObjectSetInteger(0, sparam, OBJPROP_STATE, false);
+      GenerateBacktestHtmlReport(true);
+      ChartRedraw(0);
+     }
    else if(sparam == GUI_PREFIX + "BtnRefresh")
      {
       ObjectSetInteger(0, sparam, OBJPROP_STATE, false);
@@ -721,12 +727,10 @@ void InitSubStrategies()
 //+------------------------------------------------------------------+
 void OnTick()
   {
-   //--- Tester: keep an independent record of every closed EA trade
+   //--- Keep an independent record of every closed EA trade (tester + live)
+   HarvestClosedTrades(false);
    if(IsTesting())
-     {
-      HarvestClosedTrades(false);
       MaybeSnapshotReport();
-     }
 
    datetime today_bar = iTime(Symbol(), PERIOD_D1, 0);
    if(today_bar != m_last_day_bar && today_bar > 0)
@@ -1790,14 +1794,15 @@ void RenderDashboard()
    CreateOrUpdateButtonEx(GUI_PREFIX + "BtnBEAll",      "BE ALL",    bx + 2*(bw+gapb), btn_y2, bw, bh, CLR_BTN_BG,  CLR_CYAN,       CLR_BTN_BORDER, 8);
    CreateOrUpdateButtonEx(GUI_PREFIX + "BtnTrailAll",   "TRAIL",     bx + 3*(bw+gapb), btn_y2, bw, bh, CLR_BTN_BG,  CLR_LIME,       CLR_BTN_BORDER, 8);
 
-   //--- Row 3: HALT RESET (Neon highlighted when halted) + REFRESH
+   //--- Row 3: HALT RESET (Neon highlighted when halted) + SAVE HTML REPORT + REFRESH
    int big_w = bw * 2 + gapb;
    color reset_bg = halted ? CLR_BTN_RST_HALT : CLR_BTN_RST_BG;
    color reset_fg = halted ? CLR_WHITE : CLR_POSITIVE;
    color reset_bd = halted ? CLR_NEON_RED : C'0,190,160';
    string reset_lbl = halted ? "RESET HALT  ●  TRADE AGAIN" : "RESET HALT / RESUME";
-   CreateOrUpdateButtonEx(GUI_PREFIX + "BtnResetHalt", reset_lbl, bx, btn_y3, big_w, bh, reset_bg, reset_fg, reset_bd, 8);
-   CreateOrUpdateButtonEx(GUI_PREFIX + "BtnRefresh",   "REFRESH", bx + 2*(bw+gapb), btn_y3, big_w, bh, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 8);
+   CreateOrUpdateButtonEx(GUI_PREFIX + "BtnResetHalt",  reset_lbl, bx, btn_y3, big_w, bh, reset_bg, reset_fg, reset_bd, 8);
+   CreateOrUpdateButtonEx(GUI_PREFIX + "BtnSaveReport", "SAVE HTML", bx + 2*(bw+gapb), btn_y3, bw, bh, CLR_BTN_BG, CLR_WARNING, C'120,86,10', 7);
+   CreateOrUpdateButtonEx(GUI_PREFIX + "BtnRefresh",    "REFRESH",   bx + 3*(bw+gapb), btn_y3, bw, bh, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 7);
 
    //--- Footer telemetry
    string halt_info = halted ? (m_total_halted ? "HWM DD HALT ACTIVE" : "DAILY DD HALT ACTIVE") : "RISK GUARD ARMED";
@@ -3200,7 +3205,11 @@ bool RepWriteFile(string base_name, string content, bool final_report)
       Print("================================================================");
       Print("Gold X9 HTML BACKTEST REPORT WRITTEN: ", fname);
       Print("  1) MQL4\\Files : ", TerminalInfoString(TERMINAL_DATA_PATH), "\\MQL4\\Files\\", fname,
-            ok_local ? (ex_local ? "   [OK, verified on disk]" : "   [written, not verifiable]") : "   [WRITE FAILED]");
+            ok_local ? (ex_local ? "   [OK, verified on disk]" : "   [written, not verifiable]") : "   [BLOCKED by tester sandbox]");
+      if(IsTesting() && !ex_local)
+         Print("     (the Strategy Tester redirects local writes into <terminal data>\\tester\\Files -");
+      if(IsTesting() && !ex_local)
+         Print("      use the Common\\Files copy below, or press SAVE HTML on the panel in live mode)");
       Print("  2) Common      : ", TerminalInfoString(TERMINAL_COMMONDATA_PATH), "\\Files\\", fname,
             ok_common ? (ex_common ? "   [OK, verified on disk]" : "   [written, not verifiable]") : "   [WRITE FAILED]");
       Print("MetaTrader menu: File > Open Data Folder > MQL4 > Files");
@@ -3636,7 +3645,7 @@ void GenerateBacktestHtmlReport(bool final_report)
 
    //--- Header
    H += "<h1>GOLD X9 <span>BACKTEST REPORT</span></h1>";
-   H += "<div class='sub'>Native MetaTrader 4 Strategy Tester analysis - closed EA trades only</div>";
+   H += "<div class='sub'>" + (IsTesting() ? "Native MetaTrader 4 Strategy Tester analysis" : "Live / demo account analysis") + " - closed EA trades only</div>";
    H += "<div class='badges'>";
    H += "<span class='badge'>" + Symbol() + "</span>";
    H += "<span class='badge'>TF " + TFToString((ENUM_TIMEFRAMES)Period()) + "</span>";
@@ -3644,8 +3653,10 @@ void GenerateBacktestHtmlReport(bool final_report)
    H += "<span class='badge' style='background:#0d2a1f;color:#00eba0;border-color:#166b4f'>GENERATED " + TimeToString(TimeLocal(), TIME_DATE|TIME_MINUTES) + "</span>";
    if(!final_report)
       H += "<span class='badge' style='background:#3a2a0a;color:#ffb800;border-color:#7a5a10'>SNAPSHOT - TEST STILL RUNNING</span>";
-   else
+   else if(IsTesting())
       H += "<span class='badge' style='background:#0d2a1f;color:#00eba0;border-color:#166b4f'>FINAL</span>";
+   else
+      H += "<span class='badge' style='background:#101a2b;color:#38bdf8;border-color:#1c3f5c'>LIVE ACCOUNT REPORT</span>";
    H += "<span class='badge'>" + IntegerToString(n) + " closed trades</span>";
    H += "<span class='badge'>MAGIC " + IntegerToString(InpMagicNumber) + "+1..9</span>";
    H += "<span class='badge'>LOT " + DoubleToString(InpFixedLotSize, 2) + " FIXED</span>";
