@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.11"
+#property version   "5.12"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "v5.11: Solid Raised Neon HUD, Halt Reset Button, Closed-Trade In-Panel Equity Curve & Last-5-Days Profit Analyser Tracker."
+#property description "v5.12: Fixed 0.01 lots, 10%/50% DD guards, flush 0px panel margins, Solid Raised Neon HUD, Halt Reset & Last-5-Days Profit Analyser."
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -98,11 +98,11 @@ extern color            InpPanelCardColor      = C'28,34,50';    // Inner Card B
 extern color            InpPanelHeaderColor    = C'41,98,255';   // Panel Primary Accent Color (#2962FF)
 extern color            InpPanelTextColor      = C'232,240,252'; // Primary Text Color (#E8F0FC)
 extern color            InpPanelMutedColor     = C'145,158,180'; // Muted Label Color (#919EB4)
-extern int              InpPanelX              = 16;             // Left Panel X Position (Pixels)
-extern int              InpPanelY              = 26;             // Left Panel Y Position (Pixels)
-extern int              InpEqPanelMarginX      = 18;             // Right Panels Right Margin (Pixels)
-extern int              InpEqPanelMarginY      = 18;             // Equity Panel Bottom Margin (Pixels)
-extern int              InpPaPanelY            = 26;             // Profit Analyser Top Y Position (Pixels)
+extern int              InpPanelX              = 0;              // Left Panel X Position (Pixels)
+extern int              InpPanelY              = 0;              // Left Panel Y Position (Pixels)
+extern int              InpEqPanelMarginX      = 0;              // Right Panels Right Margin (Pixels)
+extern int              InpEqPanelMarginY      = 0;              // Equity Panel Bottom Margin (Pixels)
+extern int              InpPaPanelY            = 0;              // Profit Analyser Top Y Position (Pixels)
 
 extern string           InpHeader1             = "=== 1. Trade Setup ===";
 extern int              InpMagicNumber         = 909090;         // EA Base Magic Number
@@ -128,15 +128,15 @@ extern bool             InpRunStrategy8        = true;           // Run Strategy
 extern bool             InpRunStrategy9        = true;           // Run Strategy 9 (M15 Scalp 5/5)
 
 extern string           InpHeader3             = "=== 3. Money Management ===";
-extern ENUM_LOT_SIZING  InpLotSizingMethod     = LOT_TIERED;     // Lot Sizing Method
+extern ENUM_LOT_SIZING  InpLotSizingMethod     = LOT_FIXED;      // Lot Sizing Method
 extern int              InpTieredLotsValue     = 50;             // Tiered Meter (1-100)
-extern double           InpFixedLotSize        = 0.10;           // Fixed Lot Size
+extern double           InpFixedLotSize        = 0.01;           // Fixed Lot Size
 extern double           InpRiskScaleFactor     = 1.0;            // Risk Scale / True Risk (%)
 extern double           InpMaxLotCap           = 50.0;           // Maximum Lot Cap Per Order
 
 extern string           InpHeader4             = "=== 4. Risk Safeguards ===";
-extern double           InpMaxDailyDDPercent   = 2.5;            // Max Daily Equity Drawdown (%)
-extern double           InpMaxTotalDDPercent   = 8.0;            // Max Total/HWM Equity Drawdown (%)
+extern double           InpMaxDailyDDPercent   = 10.0;           // Max Daily Equity Drawdown (%)
+extern double           InpMaxTotalDDPercent   = 50.0;           // Max Total/HWM Equity Drawdown (%)
 extern bool             InpEnableRandomizer    = false;          // Prop Firm Randomizer Offsets
 extern int              InpRandomMaxPoints     = 15;             // Random Point Variation (+/- Points)
 extern double           InpPendingExpiryHours  = 15.0;           // Pending Order Expiration (Hours)
@@ -1932,8 +1932,8 @@ void RenderEquityCurvePanel()
    int eh = m_eq_minimized ? 34 : EQ_PANEL_H;
    int ex = chart_w - ew - InpEqPanelMarginX;
    int ey = chart_h - eh - InpEqPanelMarginY;
-   if(ex < 12) ex = 12;
-   if(ey < 26) ey = 26;
+   if(ex < 0) ex = 0;
+   if(ey < 0) ey = 0;
 
    //--- Compute closed-trade performance stats
    double hist_gp = 0.0, hist_gl = 0.0;
@@ -2772,7 +2772,7 @@ void RenderProfitAnalyserPanel()
    int eq_h   = m_eq_minimized ? 34 : EQ_PANEL_H;
    int eq_top = chart_h - eq_h - InpEqPanelMarginY;
    int py     = InpPaPanelY;
-   if(py < 26) py = 26;
+   if(py < 0) py = 0;
 
    //--- Stay strictly above the equity widget with a 14px breathing gap
    int avail = eq_top - 14 - py;
