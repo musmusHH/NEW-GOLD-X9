@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.13"
+#property version   "5.14"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "v5.13: Adds auto HTML backtest report (graphs, donut, bars) at Tester finish + 0.01 fixed lots, 10%/50% DD guards, flush neon HUD."
+#property description "v5.14: HTML report now harvests every closed trade during the test (exact Tester statistics) + data-source diagnostics."
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -174,7 +174,20 @@ int               m_pa_day_count         = 0;
 int               m_pa_last_hist         = -1;
 datetime          m_pa_last_day          = 0;
 bool              m_pa_built             = false;
-bool              m_report_written       = false;
+int               m_rep_tickets[];
+datetime          m_rep_ct[];
+datetime          m_rep_ot[];
+double            m_rep_net[];
+double            m_rep_lots[];
+double            m_rep_dur[];
+int               m_rep_type[];
+int               m_rep_magic[];
+int               m_rep_n               = 0;
+int               m_rep_hist_seen       = -1;
+int               m_rep_other_sym       = 0;
+int               m_rep_bad_magic       = 0;
+int               m_rep_pending         = 0;
+int               m_rep_hist_total      = 0;
 bool              m_pa_minimized         = false;
 double            m_pa_total_lots        = 0.0;
 double            m_pa_total_profit      = 0.0;
@@ -700,6 +713,10 @@ void InitSubStrategies()
 //+------------------------------------------------------------------+
 void OnTick()
   {
+   //--- Tester: keep an independent record of every closed EA trade
+   if(IsTesting())
+      HarvestClosedTrades(false);
+
    datetime today_bar = iTime(Symbol(), PERIOD_D1, 0);
    if(today_bar != m_last_day_bar && today_bar > 0)
      {
@@ -3119,7 +3136,7 @@ string RepSvgDonut(double pct, string center_txt)
   }
 
 //--- File writer (Common\Files first, then local MQL4\Files)
-void RepWriteFile(string base_name, string content)
+bool RepWriteFile(string base_name, string content)
   {
    string fname = base_name + ".html";
    bool   used_common = true;
@@ -3132,7 +3149,7 @@ void RepWriteFile(string base_name, string content)
    if(h == INVALID_HANDLE)
      {
       Print("Gold X9 HTML report: cannot create ", fname, " (error ", GetLastError(), ")");
-      return;
+      return(false);
      }
 
    int total = StringLen(content);
@@ -3154,6 +3171,148 @@ void RepWriteFile(string base_name, string content)
       Print("Look in: ", TerminalInfoString(TERMINAL_DATA_PATH), "\\MQL4\\Files\\", fname);
    Print("Open the .html file with any web browser (works offline).");
    Print("================================================================");
+   return(true);
+  }
+
+//+------------------------------------------------------------------+
+//| Record every closed EA trade while the test runs (bullet-proof   |
+//| source for the report: never depends on end-of-test history).    |
+//+------------------------------------------------------------------+
+void HarvestClosedTrades(bool force)
+  {
+   int ht = OrdersHistoryTotal();
+   if(!force && ht == m_rep_hist_seen)
+      return;
+
+   m_rep_hist_seen = ht;
+   m_rep_hist_total = ht;
+   m_rep_other_sym = 0;
+   m_rep_bad_magic = 0;
+   m_rep_pending   = 0;
+
+   for(int i = 0; i < ht; i++)
+     {
+      if(!OrderSelect(i, SELECT_BY_POS, MODE_HISTORY))
+         continue;
+
+      if(OrderSymbol() != Symbol())
+        {
+         m_rep_other_sym++;
+         continue;
+        }
+      if(OrderType() > OP_SELL)
+        {
+         m_rep_pending++;          // cancelled / expired pending orders
+         continue;
+        }
+      int mg = OrderMagicNumber();
+      if(mg < InpMagicNumber + 1 || mg > InpMagicNumber + 9)
+        {
+         m_rep_bad_magic++;
+         continue;
+        }
+
+      int ticket = OrderTicket();
+      bool known = false;
+      for(int k = 0; k < m_rep_n; k++)
+        {
+         if(m_rep_tickets[k] == ticket)
+           {
+            known = true;
+            break;
+           }
+        }
+      if(known)
+         continue;
+
+      datetime c = OrderCloseTime();
+      if(c <= 0) c = OrderOpenTime();
+      if(c <= 0)
+         continue;
+
+      int idx = m_rep_n;
+      ArrayResize(m_rep_tickets, idx + 1);
+      ArrayResize(m_rep_ct,      idx + 1);
+      ArrayResize(m_rep_ot,      idx + 1);
+      ArrayResize(m_rep_net,     idx + 1);
+      ArrayResize(m_rep_lots,    idx + 1);
+      ArrayResize(m_rep_dur,     idx + 1);
+      ArrayResize(m_rep_type,    idx + 1);
+      ArrayResize(m_rep_magic,   idx + 1);
+
+      m_rep_tickets[idx] = ticket;
+      m_rep_ct[idx]      = c;
+      m_rep_ot[idx]      = OrderOpenTime();
+      m_rep_net[idx]     = OrderProfit() + OrderSwap() + OrderCommission();
+      m_rep_lots[idx]    = OrderLots();
+      m_rep_type[idx]    = OrderType();
+      m_rep_magic[idx]   = mg;
+      m_rep_dur[idx]     = (double)(c - OrderOpenTime()) / 60.0;
+      if(m_rep_dur[idx] < 0.0) m_rep_dur[idx] = 0.0;
+      m_rep_n++;
+     }
+  }
+
+//+------------------------------------------------------------------+
+//| Shared magic-number diagnostic (all closed orders on symbol)     |
+//+------------------------------------------------------------------+
+string BuildMagicDiagnostics()
+  {
+   int    mags[]; int cnts[]; int mc = 0;
+   int ht = OrdersHistoryTotal();
+
+   for(int i = 0; i < ht; i++)
+     {
+      if(!OrderSelect(i, SELECT_BY_POS, MODE_HISTORY)) continue;
+      if(OrderSymbol() != Symbol())                    continue;
+      if(OrderType() > OP_SELL)                        continue;
+      int mg = OrderMagicNumber();
+      int f = -1;
+      for(int k = 0; k < mc; k++)
+        {
+         if(mags[k] == mg) { f = k; break; }
+        }
+      if(f < 0)
+        {
+         ArrayResize(mags, mc + 1);
+         ArrayResize(cnts, mc + 1);
+         f = mc;
+         mags[f] = mg;
+         cnts[f] = 0;
+         mc++;
+        }
+      cnts[f]++;
+     }
+   if(mc <= 0)
+      return "<span class='mut'>none</span>";
+
+   //--- sort by count desc (simple selection sort on tiny arrays)
+   for(int a = 0; a < mc - 1; a++)
+     {
+      int best = a;
+      for(int b = a + 1; b < mc; b++)
+        {
+         if(cnts[b] > cnts[best]) best = b;
+        }
+      if(best != a)
+        {
+         int tm = mags[a]; mags[a] = mags[best]; mags[best] = tm;
+         int tc = cnts[a]; cnts[a] = cnts[best]; cnts[best] = tc;
+        }
+     }
+
+   string out = "";
+   int limit = (mc < 12) ? mc : 12;
+   for(int i = 0; i < limit; i++)
+     {
+      bool in_range = (mags[i] >= InpMagicNumber + 1 && mags[i] <= InpMagicNumber + 9);
+      string col = in_range ? "#00eba0" : "#ffb800";
+      out += "<span style='display:inline-block;margin:2px 8px 2px 0;font-size:11px;font-family:Consolas,monospace;color:" + col + "'>" +
+             IntegerToString(mags[i]) + ": " + IntegerToString(cnts[i]) + "</span>";
+     }
+   if(mc > limit)
+      out += "<span class='mut' style='font-size:11px'>+" + IntegerToString(mc - limit) + " more</span>";
+   return out;
   }
 
 //--- Guard: write exactly once when the tester finishes
@@ -3161,9 +3320,10 @@ void MaybeWriteBacktestHtmlReport()
   {
    if(!InpGenerateHtmlReport) return;
    if(!IsTesting())           return;
-   if(IsOptimization())       return;
-   if(m_report_written)       return;
-   m_report_written = true;
+   if(IsOptimization())       return;   // avoid one file per optimisation pass
+
+   //--- Always (re)write: a mid-test re-init can only produce a partial file,
+   //    the final call at test end overwrites it with the complete statistics.
    GenerateBacktestHtmlReport();
   }
 
@@ -3172,52 +3332,33 @@ void MaybeWriteBacktestHtmlReport()
 //+------------------------------------------------------------------+
 void GenerateBacktestHtmlReport()
   {
-   int hist_total = OrdersHistoryTotal();
-   if(hist_total <= 0)
+   //--- 1) Take the in-test harvested record (every close seen during the run)
+   //       plus a final history sweep, so the report can never miss trades.
+   HarvestClosedTrades(true);
+
+   int n = m_rep_n;
+   if(n <= 0)
      {
-      Print("Gold X9 HTML report: no closed trades, skipped.");
+      Print("Gold X9 HTML report: no closed EA trades recorded (history=", OrdersHistoryTotal(),
+            " other-symbol=", m_rep_other_sym, " other-magic=", m_rep_bad_magic,
+            " pending=", m_rep_pending, ") - report skipped.");
       return;
      }
 
    double   net[];  double lots[];  datetime ct[];  datetime ot[];
-   int      typ[];  int magic[];    double dur[];   int n = 0;
+   int      typ[];  int magic[];    double dur[];
+   ArrayResize(net, n);  ArrayResize(lots, n);  ArrayResize(ct, n);
+   ArrayResize(ot, n);   ArrayResize(typ, n);   ArrayResize(magic, n);  ArrayResize(dur, n);
 
-   //--- 1) Collect closed EA trades (symbol + magic range, real fills)
-   for(int i = 0; i < hist_total; i++)
+   for(int i = 0; i < n; i++)
      {
-      if(!OrderSelect(i, SELECT_BY_POS, MODE_HISTORY)) continue;
-      if(OrderSymbol() != Symbol())                    continue;
-      int mg = OrderMagicNumber();
-      if(mg < InpMagicNumber + 1 || mg > InpMagicNumber + 9) continue;
-      if(OrderType() > OP_SELL)                        continue;
-
-      datetime c = OrderCloseTime();
-      if(c <= 0) c = OrderOpenTime();
-      if(c <= 0) continue;
-
-      ArrayResize(net,   n + 1);
-      ArrayResize(lots,  n + 1);
-      ArrayResize(ct,    n + 1);
-      ArrayResize(ot,    n + 1);
-      ArrayResize(typ,   n + 1);
-      ArrayResize(magic, n + 1);
-      ArrayResize(dur,   n + 1);
-
-      net[n]   = OrderProfit() + OrderSwap() + OrderCommission();
-      lots[n]  = OrderLots();
-      ct[n]    = c;
-      ot[n]    = OrderOpenTime();
-      typ[n]   = OrderType();
-      magic[n] = mg;
-      dur[n]   = (double)(c - OrderOpenTime()) / 60.0;
-      if(dur[n] < 0.0) dur[n] = 0.0;
-      n++;
-     }
-
-   if(n <= 0)
-     {
-      Print("Gold X9 HTML report: no matching closed trades, skipped.");
-      return;
+      net[i]   = m_rep_net[i];
+      lots[i]  = m_rep_lots[i];
+      ct[i]    = m_rep_ct[i];
+      ot[i]    = m_rep_ot[i];
+      typ[i]   = m_rep_type[i];
+      magic[i] = m_rep_magic[i];
+      dur[i]   = m_rep_dur[i];
      }
 
    //--- 2) Chronological index (history is normally already ordered)
@@ -3439,11 +3580,15 @@ void GenerateBacktestHtmlReport()
    H += "<span class='badge'>" + Symbol() + "</span>";
    H += "<span class='badge'>TF " + TFToString((ENUM_TIMEFRAMES)Period()) + "</span>";
    H += "<span class='badge'>" + TimeToString(t_from, TIME_DATE|TIME_MINUTES) + "  to  " + TimeToString(t_to, TIME_DATE|TIME_MINUTES) + "</span>";
+   H += "<span class='badge' style='background:#0d2a1f;color:#00eba0;border-color:#166b4f'>GENERATED " + TimeToString(TimeLocal(), TIME_DATE|TIME_MINUTES) + "</span>";
    H += "<span class='badge'>" + IntegerToString(n) + " closed trades</span>";
    H += "<span class='badge'>MAGIC " + IntegerToString(InpMagicNumber) + "+1..9</span>";
    H += "<span class='badge'>LOT " + DoubleToString(InpFixedLotSize, 2) + " FIXED</span>";
    H += "<span class='badge'>" + AccountCurrency() + " - " + AccountCompany() + "</span>";
    H += "</div>";
+   H += "<div class='card' style='margin-top:12px;padding:11px 14px'><span class='mut' style='font-size:11px;letter-spacing:1.2px'>DATA SOURCE&nbsp;&nbsp;</span>";
+   H += "<span class='mono' style='font-size:11px'>history orders <b>" + IntegerToString(m_rep_hist_total) + "</b> &nbsp;|&nbsp; EA closed trades used <b class='pos'>" + IntegerToString(n) + "</b> &nbsp;|&nbsp; excluded: other symbol <b>" + IntegerToString(m_rep_other_sym) + "</b>, other magic <b>" + IntegerToString(m_rep_bad_magic) + "</b>, cancelled pendings <b>" + IntegerToString(m_rep_pending) + "</b></span>";
+   H += "<div style='margin-top:6px'><span class='mut' style='font-size:11px;letter-spacing:1.2px'>MAGICS&nbsp;&nbsp;</span>" + BuildMagicDiagnostics() + "</div></div>";
 
    //--- KPI cards
    H += "<div class='grid g6'>";
@@ -3536,18 +3681,19 @@ void GenerateBacktestHtmlReport()
    H += "</tbody></table></div>";
 
    H += "<div class='card'><h3>Last 5 Trading Days</h3>";
-   H += "<table><thead><tr><th>Date</th><th class='r'>Lot</th><th class='r'>Profit</th><th class='r'>Gain</th><th class='r'>W/R</th></tr></thead><tbody>";
+   H += "<table><thead><tr><th>Date</th><th class='r'>Lots</th><th class='r'>Trades</th><th class='r'>Profit</th><th class='r'>Gain</th><th class='r'>W/R</th></tr></thead><tbody>";
    int shown5 = (m_pa_day_count < 5) ? m_pa_day_count : 5;
    for(int d = 0; d < shown5; d++)
      {
       H += "<tr><td style='background:" + RepHeat(m_pa_days[d].profit, (MathAbs(day_best) > MathAbs(day_worst) ? MathAbs(day_best) : MathAbs(day_worst))) + "'>" + PaDateString(m_pa_days[d].day_id) + "</td>";
       H += "<td class='r'>" + DoubleToString(m_pa_days[d].lots, 2) + "</td>";
+      H += "<td class='r'>" + IntegerToString(m_pa_days[d].wins + m_pa_days[d].losses) + "</td>";
       H += "<td class='r " + RepCls(m_pa_days[d].profit) + "'>" + RepSignedMoney(m_pa_days[d].profit) + "</td>";
       H += "<td class='r " + RepCls(m_pa_days[d].gain_pct) + "'>" + StringFormat("%+.2f%%", m_pa_days[d].gain_pct) + "</td>";
       H += "<td class='r'>" + DoubleToString(m_pa_days[d].win_rate, 0) + "%</td></tr>";
      }
    if(shown5 == 0)
-      H += "<tr><td colspan='5' class='mut c'>no closed trades yet</td></tr>";
+      H += "<tr><td colspan='6' class='mut c'>no closed trades yet</td></tr>";
    H += "</tbody></table>";
    H += "<div class='sub' style='margin-top:10px'>Best day " + RepSignedMoney(day_best) + "  |  Worst day " + RepSignedMoney(day_worst) + "</div>";
    H += "</div></div>";
@@ -3623,11 +3769,15 @@ void GenerateBacktestHtmlReport()
    H += "</div></body></html>";
 
    //--- 9) File name + write
-   string base = InpHtmlReportName + "_" + Symbol() + "_" + TimeToString(TimeLocal(), TIME_DATE|TIME_MINUTES);
+   string base = InpHtmlReportName + "_" + Symbol();
    StringReplace(base, ".", "_");
    StringReplace(base, ":", "_");
    StringReplace(base, " ", "_");
+
    RepWriteFile(base, H);
+   Print("Gold X9 report data: history=", m_rep_hist_total, " EA trades=", n,
+         " other-symbol=", m_rep_other_sym, " other-magic=", m_rep_bad_magic,
+         " pending=", m_rep_pending, " net=", DoubleToString(total_net, 2));
   }
 
 //+------------------------------------------------------------------+
