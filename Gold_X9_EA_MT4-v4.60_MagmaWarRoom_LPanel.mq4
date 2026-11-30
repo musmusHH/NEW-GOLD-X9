@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.10"
+#property version   "5.11"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "v5.10: Solid Raised Neon HUD, Halt Reset Button, Closed-Trade In-Panel Equity Curve & Profit Analyser Tracker."
+#property description "v5.11: Solid Raised Neon HUD, Halt Reset Button, Closed-Trade In-Panel Equity Curve & Last-5-Days Profit Analyser Tracker."
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -149,7 +149,7 @@ extern double           InpMinClearancePct     = 0.02;           // Min Clearanc
 #define EQ_BMP_W         462
 #define EQ_BMP_H         168
 #define PA_PANEL_W       486
-#define PA_ROWS_PER_PAGE 8
+#define PA_ROWS_SHOWN    5
 
 //--- Global Variables
 SubStrategyConfig m_strategies[9];
@@ -167,8 +167,6 @@ uint              m_eq_pixels[];
 string            m_eq_res_name          = "";
 DailyProfitRow    m_pa_days[];
 int               m_pa_day_count         = 0;
-int               m_pa_page              = 0;
-int               m_pa_rows_visible      = PA_ROWS_PER_PAGE;
 int               m_pa_last_hist         = -1;
 datetime          m_pa_last_day          = 0;
 bool              m_pa_built             = false;
@@ -494,31 +492,7 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
       RenderEquityCurvePanel();
       ChartRedraw(0);
      }
-   //--- Top-Right Profit Analyser Tracker Buttons
-   else if(sparam == GUI_PA_PREFIX + "BtnPaPrev")
-     {
-      ObjectSetInteger(0, sparam, OBJPROP_STATE, false);
-      if(m_pa_page > 0)
-        {
-         m_pa_page--;
-         RenderProfitAnalyserPanel();
-         ChartRedraw(0);
-        }
-      else
-         RenderProfitAnalyserPanel();
-     }
-   else if(sparam == GUI_PA_PREFIX + "BtnPaNext")
-     {
-      ObjectSetInteger(0, sparam, OBJPROP_STATE, false);
-      if((m_pa_page + 1) * m_pa_rows_visible < m_pa_day_count)
-        {
-         m_pa_page++;
-         RenderProfitAnalyserPanel();
-         ChartRedraw(0);
-        }
-      else
-         RenderProfitAnalyserPanel();
-     }
+   //--- Top-Right Profit Analyser Tracker Button (minimize only, no paging)
    else if(sparam == GUI_PA_PREFIX + "BtnPaMin")
      {
       m_pa_minimized = !m_pa_minimized;
@@ -2821,25 +2795,14 @@ void RenderProfitAnalyserPanel()
       return;
      }
 
-   //--- Adaptive row count so the trader panel never overlaps the equity widget
-   int rows = (int)((avail - 148) / 24);
-   if(rows < 3)
+   //--- Fixed 5-row view: today on top, then the 4 previous trading days (no paging)
+   int rows = PA_ROWS_SHOWN;
+   int ph   = rows * 24 + 130;
+   if(avail < ph)
      {
       ObjectsDeleteAll(0, GUI_PA_PREFIX);
       return;
      }
-   if(rows > PA_ROWS_PER_PAGE) rows = PA_ROWS_PER_PAGE;
-   m_pa_rows_visible = rows;
-
-   int max_page = 0;
-   if(m_pa_day_count > rows)
-     {
-      max_page = (m_pa_day_count - 1) / rows;
-     }
-   if(m_pa_page > max_page) m_pa_page = max_page;
-   if(m_pa_page < 0)        m_pa_page = 0;
-
-   int ph = rows * 24 + 148;
 
    //--- Panel frame + neon halo
    CreateNeonHalo(GUI_PA_PREFIX, px, py, pw, ph, CLR_NEON_VIO, CLR_NEON_VIO_MID, CLR_NEON_VIO_DIM);
@@ -2848,9 +2811,9 @@ void RenderProfitAnalyserPanel()
 
    //--- Header
    CreateOrUpdateText(GUI_PA_PREFIX + "Title", "PROFIT ANALYSER", px + 12, py + 10, CLR_WHITE, 9, true, "Segoe UI");
-   CreateOrUpdateText(GUI_PA_PREFIX + "Sub", "DAILY CLOSED TRADES", px + 12, py + 22, InpPanelMutedColor, 7, false, "Consolas");
+   CreateOrUpdateText(GUI_PA_PREFIX + "Sub", "LAST 5 TRADING DAYS | NEWEST FIRST", px + 12, py + 22, InpPanelMutedColor, 7, false, "Consolas");
    color hdr_tot_clr = (m_pa_total_profit >= 0.0) ? CLR_POSITIVE : CLR_NEGATIVE;
-   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "HdrTot", StringFormat("%s$%.2f  (%+.2f%%)", (m_pa_total_profit >= 0.0 ? "+" : "-"), MathAbs(m_pa_total_profit), m_pa_total_gain_pct), px + pw - 42, py + 11, hdr_tot_clr, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
+   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "HdrTot", StringFormat("ALL TIME %s$%.2f (%+.2f%%)", (m_pa_total_profit >= 0.0 ? "+" : "-"), MathAbs(m_pa_total_profit), m_pa_total_gain_pct), px + pw - 42, py + 11, hdr_tot_clr, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
    CreateOrUpdateButtonEx(GUI_PA_PREFIX + "BtnPaMin", "-", px + pw - 30, py + 8, 22, 18, CLR_BTN_BG, InpPanelTextColor, CLR_NEON_VIO_MID, 9);
 
    //--- Column header strip
@@ -2864,11 +2827,12 @@ void RenderProfitAnalyserPanel()
    CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColGain", "GAIN", px + pw - 88, colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
    CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColWr",  "W/R", px + pw - 14, colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
 
-   //--- Daily rows (paginated, newest first)
+   //--- Daily rows: index 0 = current/newest day, index 1..4 = previous trading days
    int row_y = py + 60;
-   int start_i = m_pa_page * rows;
-   if(start_i >= m_pa_day_count)
-      start_i = 0;
+   double d5_lots   = 0.0;
+   double d5_profit = 0.0;
+   int    d5_wins   = 0;
+   int    d5_losses = 0;
 
    MqlDateTime now_td;
    TimeToStruct(TimeCurrent(), now_td);
@@ -2876,7 +2840,7 @@ void RenderProfitAnalyserPanel()
 
    for(int r = 0; r < rows; r++)
      {
-      int idx = start_i + r;
+      int idx = r;
       string row_prefix = StringFormat("%sRow%d", GUI_PA_PREFIX, r);
       int ry = row_y + r * 24;
 
@@ -2898,6 +2862,11 @@ void RenderProfitAnalyserPanel()
       color wr_clr   = (m_pa_days[idx].win_rate >= 50.0) ? CLR_POSITIVE : CLR_WARNING;
       bool  is_today = (m_pa_days[idx].day_id == today_id);
 
+      d5_lots   += m_pa_days[idx].lots;
+      d5_profit += m_pa_days[idx].profit;
+      d5_wins   += m_pa_days[idx].wins;
+      d5_losses += m_pa_days[idx].losses;
+
       CreateOrUpdateRect(row_prefix + "_Bg", cw_l, ry, cw_w, 22, row_bg, is_today ? CLR_NEON_VIO_MID : C'36,44,62');
       if(is_today)
          CreateOrUpdateRect(row_prefix + "_Mark", cw_l, ry, 2, 22, CLR_NEON_VIO, CLR_NEON_VIO);
@@ -2911,15 +2880,21 @@ void RenderProfitAnalyserPanel()
       CreateOrUpdateTextAnchored(row_prefix + "_Wr", StringFormat("%.0f%%", m_pa_days[idx].win_rate), px + pw - 14, ry + 5, wr_clr, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
      }
 
-   //--- Overall summary strip (Total Lots / Total Profit / Total Gain / Overall W/R)
+   //--- 5-DAY SUMMARY STRIP: totals of exactly the 5 rows shown above
    int sum_y  = row_y + rows * 24 + 6;
    int sum_w  = pw - 20;
    CreateOrUpdateRect(GUI_PA_PREFIX + "SumBg", cw_l, sum_y, sum_w, 40, CLR_CARD2, CLR_BORDER);
 
    int q_w = sum_w / 4;
-   double overall_wr = (m_pa_total_wins + m_pa_total_losses > 0) ? (100.0 * (double)m_pa_total_wins / (double)(m_pa_total_wins + m_pa_total_losses)) : 0.0;
-   color tot_clr     = (m_pa_total_profit > 0.001) ? CLR_POSITIVE : (m_pa_total_profit < -0.001 ? CLR_NEGATIVE : InpPanelMutedColor);
-   color totgain_clr = (m_pa_total_gain_pct > 0.001) ? CLR_POSITIVE : (m_pa_total_gain_pct < -0.001 ? CLR_NEGATIVE : InpPanelMutedColor);
+   int shown_days  = (m_pa_day_count < rows) ? m_pa_day_count : rows;
+   int last_idx    = (shown_days > 0) ? (shown_days - 1) : 0;
+   double d5_base  = (shown_days > 0) ? m_pa_days[last_idx].start_balance : 0.0;
+   double d5_gain  = (d5_base > 0.0) ? (d5_profit / d5_base) * 100.0 : 0.0;
+   int    d5_total = d5_wins + d5_losses;
+   double d5_wr    = (d5_total > 0) ? (100.0 * (double)d5_wins / (double)d5_total) : 0.0;
+
+   color d5_clr     = (d5_profit > 0.001) ? CLR_POSITIVE : (d5_profit < -0.001 ? CLR_NEGATIVE : InpPanelMutedColor);
+   color d5_gainclr = (d5_gain > 0.001) ? CLR_POSITIVE : (d5_gain < -0.001 ? CLR_NEGATIVE : InpPanelMutedColor);
 
    for(int q = 0; q < 4; q++)
      {
@@ -2927,26 +2902,22 @@ void RenderProfitAnalyserPanel()
       if(q > 0)
          CreateOrUpdateRect(StringFormat("%sSumDiv%d", GUI_PA_PREFIX, q), qx, sum_y + 6, 1, 28, CLR_BORDER, CLR_BORDER);
      }
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumL1", "TOTAL LOT", cw_l + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumL2", "NET PROFIT", cw_l + q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumL3", "TOTAL GAIN", cw_l + 2 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumL4", "OVERALL W/R", cw_l + 3 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumL1", "5D TOTAL LOT", cw_l + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumL2", "5D NET PROFIT", cw_l + q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumL3", "5D GAIN", cw_l + 2 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumL4", "5D W/R", cw_l + 3 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
 
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumV1", StringFormat("%.2f", m_pa_total_lots), cw_l + 10, sum_y + 19, CLR_WHITE, 9, true, "Consolas");
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumV2", StringFormat("%s$%.2f", (m_pa_total_profit >= 0.0 ? "+" : "-"), MathAbs(m_pa_total_profit)), cw_l + q_w + 10, sum_y + 19, tot_clr, 9, true, "Consolas");
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumV3", StringFormat("%+.2f%%", m_pa_total_gain_pct), cw_l + 2 * q_w + 10, sum_y + 19, totgain_clr, 9, true, "Consolas");
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumV4", StringFormat("%.0f%% (%d/%d)", overall_wr, m_pa_total_wins, m_pa_total_wins + m_pa_total_losses), cw_l + 3 * q_w + 10, sum_y + 19, (overall_wr >= 50.0 ? CLR_POSITIVE : CLR_WARNING), 9, true, "Consolas");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumV1", StringFormat("%.2f", d5_lots), cw_l + 10, sum_y + 19, CLR_WHITE, 9, true, "Consolas");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumV2", StringFormat("%s$%.2f", (d5_profit >= 0.0 ? "+" : "-"), MathAbs(d5_profit)), cw_l + q_w + 10, sum_y + 19, d5_clr, 9, true, "Consolas");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumV3", StringFormat("%+.2f%%", d5_gain), cw_l + 2 * q_w + 10, sum_y + 19, d5_gainclr, 9, true, "Consolas");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumV4", StringFormat("%.0f%% (%d/%d)", d5_wr, d5_wins, d5_total), cw_l + 3 * q_w + 10, sum_y + 19, (d5_wr >= 50.0 ? CLR_POSITIVE : CLR_WARNING), 9, true, "Consolas");
 
-   //--- Footer: page navigation
+   //--- Footer note (no paging: the last 5 trading days are always on screen)
+   ObjectDelete(0, GUI_PA_PREFIX + "PageTxt");
+   ObjectDelete(0, GUI_PA_PREFIX + "BtnPaPrev");
+   ObjectDelete(0, GUI_PA_PREFIX + "BtnPaNext");
    int foot_y = sum_y + 46;
-   CreateOrUpdateText(GUI_PA_PREFIX + "PageTxt", StringFormat("PAGE %d/%d  |  %d TRADING DAYS", m_pa_page + 1, max_page + 1, m_pa_day_count), cw_l + 4, foot_y + 5, InpPanelMutedColor, 7, false, "Consolas");
-
-   bool has_prev = (m_pa_page > 0);
-   bool has_next = (m_pa_page < max_page);
-   CreateOrUpdateButtonEx(GUI_PA_PREFIX + "BtnPaPrev", "PREV", cw_l + sum_w - 122, foot_y, 56, 20,
-                          has_prev ? CLR_BTN_BG : CLR_CARD2, has_prev ? CLR_CYAN : C'58,66,84', has_prev ? CLR_NEON_CYAN_MID : CLR_BORDER, 8);
-   CreateOrUpdateButtonEx(GUI_PA_PREFIX + "BtnPaNext", "NEXT", cw_l + sum_w - 60,  foot_y, 56, 20,
-                          has_next ? CLR_BTN_BG : CLR_CARD2, has_next ? CLR_CYAN : C'58,66,84', has_next ? CLR_NEON_CYAN_MID : CLR_BORDER, 8);
+   CreateOrUpdateText(GUI_PA_PREFIX + "FootNote", StringFormat("SHOWING %d OF %d TRADING DAYS  |  CLOSED EA TRADES ONLY", shown_days, m_pa_day_count), cw_l + 4, foot_y + 3, InpPanelMutedColor, 7, false, "Consolas");
   }
 
 //+------------------------------------------------------------------+
