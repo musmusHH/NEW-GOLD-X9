@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.14"
+#property version   "5.15"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "v5.14: HTML report now harvests every closed trade during the test (exact Tester statistics) + data-source diagnostics."
+#property description "v5.15: HTML report uses harvested trades, refreshes every minute while testing, and is finalised even if the tester is stopped."
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -188,6 +188,7 @@ int               m_rep_other_sym       = 0;
 int               m_rep_bad_magic       = 0;
 int               m_rep_pending         = 0;
 int               m_rep_hist_total      = 0;
+uint              m_rep_snap_ms         = 0;
 bool              m_pa_minimized         = false;
 double            m_pa_total_lots        = 0.0;
 double            m_pa_total_profit      = 0.0;
@@ -715,7 +716,10 @@ void OnTick()
   {
    //--- Tester: keep an independent record of every closed EA trade
    if(IsTesting())
+     {
       HarvestClosedTrades(false);
+      MaybeSnapshotReport();
+     }
 
    datetime today_bar = iTime(Symbol(), PERIOD_D1, 0);
    if(today_bar != m_last_day_bar && today_bar > 0)
@@ -3136,7 +3140,7 @@ string RepSvgDonut(double pct, string center_txt)
   }
 
 //--- File writer (Common\Files first, then local MQL4\Files)
-bool RepWriteFile(string base_name, string content)
+bool RepWriteFile(string base_name, string content, bool final_report)
   {
    string fname = base_name + ".html";
    bool   used_common = true;
@@ -3163,14 +3167,17 @@ bool RepWriteFile(string base_name, string content)
      }
    FileClose(h);
 
-   Print("================================================================");
-   Print("Gold X9 HTML BACKTEST REPORT WRITTEN: ", fname);
-   if(used_common)
-      Print("Look in: ", TerminalInfoString(TERMINAL_COMMONDATA_PATH), "\\Files\\", fname);
-   else
-      Print("Look in: ", TerminalInfoString(TERMINAL_DATA_PATH), "\\MQL4\\Files\\", fname);
-   Print("Open the .html file with any web browser (works offline).");
-   Print("================================================================");
+   if(final_report)
+     {
+      Print("================================================================");
+      Print("Gold X9 HTML BACKTEST REPORT WRITTEN: ", fname);
+      if(used_common)
+         Print("Look in: ", TerminalInfoString(TERMINAL_COMMONDATA_PATH), "\\Files\\", fname);
+      else
+         Print("Look in: ", TerminalInfoString(TERMINAL_DATA_PATH), "\\MQL4\\Files\\", fname);
+      Print("Open the .html file with any web browser (works offline).");
+      Print("================================================================");
+     }
    return(true);
   }
 
@@ -3315,6 +3322,26 @@ string BuildMagicDiagnostics()
    return out;
   }
 
+//+------------------------------------------------------------------+
+//| Safety snapshot while the tester is still running (real-time      |
+//| throttle: one refresh per minute). Keeps the HTML file current    |
+//| even if the test is stopped manually before the end.              |
+//+------------------------------------------------------------------+
+void MaybeSnapshotReport()
+  {
+   if(!InpGenerateHtmlReport) return;
+   if(!IsTesting())           return;
+   if(IsOptimization())       return;
+   if(m_rep_n < 5)            return;
+
+   uint now_ms = GetTickCount();
+   if(m_rep_snap_ms > 0 && (now_ms - m_rep_snap_ms) < 60000)
+      return;
+   m_rep_snap_ms = now_ms;
+
+   GenerateBacktestHtmlReport(false);
+  }
+
 //--- Guard: write exactly once when the tester finishes
 void MaybeWriteBacktestHtmlReport()
   {
@@ -3324,13 +3351,13 @@ void MaybeWriteBacktestHtmlReport()
 
    //--- Always (re)write: a mid-test re-init can only produce a partial file,
    //    the final call at test end overwrites it with the complete statistics.
-   GenerateBacktestHtmlReport();
+   GenerateBacktestHtmlReport(true);
   }
 
 //+------------------------------------------------------------------+
 //| Build + write the full HTML report                               |
 //+------------------------------------------------------------------+
-void GenerateBacktestHtmlReport()
+void GenerateBacktestHtmlReport(bool final_report)
   {
    //--- 1) Take the in-test harvested record (every close seen during the run)
    //       plus a final history sweep, so the report can never miss trades.
@@ -3581,6 +3608,10 @@ void GenerateBacktestHtmlReport()
    H += "<span class='badge'>TF " + TFToString((ENUM_TIMEFRAMES)Period()) + "</span>";
    H += "<span class='badge'>" + TimeToString(t_from, TIME_DATE|TIME_MINUTES) + "  to  " + TimeToString(t_to, TIME_DATE|TIME_MINUTES) + "</span>";
    H += "<span class='badge' style='background:#0d2a1f;color:#00eba0;border-color:#166b4f'>GENERATED " + TimeToString(TimeLocal(), TIME_DATE|TIME_MINUTES) + "</span>";
+   if(!final_report)
+      H += "<span class='badge' style='background:#3a2a0a;color:#ffb800;border-color:#7a5a10'>SNAPSHOT - TEST STILL RUNNING</span>";
+   else
+      H += "<span class='badge' style='background:#0d2a1f;color:#00eba0;border-color:#166b4f'>FINAL</span>";
    H += "<span class='badge'>" + IntegerToString(n) + " closed trades</span>";
    H += "<span class='badge'>MAGIC " + IntegerToString(InpMagicNumber) + "+1..9</span>";
    H += "<span class='badge'>LOT " + DoubleToString(InpFixedLotSize, 2) + " FIXED</span>";
@@ -3774,10 +3805,11 @@ void GenerateBacktestHtmlReport()
    StringReplace(base, ":", "_");
    StringReplace(base, " ", "_");
 
-   RepWriteFile(base, H);
-   Print("Gold X9 report data: history=", m_rep_hist_total, " EA trades=", n,
-         " other-symbol=", m_rep_other_sym, " other-magic=", m_rep_bad_magic,
-         " pending=", m_rep_pending, " net=", DoubleToString(total_net, 2));
+   RepWriteFile(base, H, final_report);
+   if(final_report)
+      Print("Gold X9 report data: history=", m_rep_hist_total, " EA trades=", n,
+            " other-symbol=", m_rep_other_sym, " other-magic=", m_rep_bad_magic,
+            " pending=", m_rep_pending, " net=", DoubleToString(total_net, 2));
   }
 
 //+------------------------------------------------------------------+
