@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.12"
+#property version   "5.13"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "v5.12: Fixed 0.01 lots, 10%/50% DD guards, flush 0px panel margins, Solid Raised Neon HUD, Halt Reset & Last-5-Days Profit Analyser."
+#property description "v5.13: Adds auto HTML backtest report (graphs, donut, bars) at Tester finish + 0.01 fixed lots, 10%/50% DD guards, flush neon HUD."
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -142,6 +142,10 @@ extern int              InpRandomMaxPoints     = 15;             // Random Point
 extern double           InpPendingExpiryHours  = 15.0;           // Pending Order Expiration (Hours)
 extern double           InpMinClearancePct     = 0.02;           // Min Clearance from Swing %
 
+extern string           InpHeader5             = "=== 5. HTML Backtest Report ===";
+extern bool             InpGenerateHtmlReport  = true;           // Write HTML report when Tester finishes
+extern string           InpHtmlReportName      = "GoldX9_Backtest"; // HTML report file name (no extension)
+
 //--- Equity Curve & Profit Analyser Constants
 #define EQ_MAX_POINTS    500
 #define EQ_PANEL_W       486
@@ -170,6 +174,7 @@ int               m_pa_day_count         = 0;
 int               m_pa_last_hist         = -1;
 datetime          m_pa_last_day          = 0;
 bool              m_pa_built             = false;
+bool              m_report_written       = false;
 bool              m_pa_minimized         = false;
 double            m_pa_total_lots        = 0.0;
 double            m_pa_total_profit      = 0.0;
@@ -292,6 +297,10 @@ int OnInit()
 //+------------------------------------------------------------------+
 void OnDeinit(const int reason)
   {
+   //--- Auto HTML backtest report (also covered by OnTester, guarded once)
+   if(IsTesting())
+      MaybeWriteBacktestHtmlReport();
+
    ObjectsDeleteAll(0, GUI_PREFIX);
    ObjectsDeleteAll(0, GUI_EQ_PREFIX);
    ObjectsDeleteAll(0, GUI_PA_PREFIX);
@@ -300,6 +309,15 @@ void OnDeinit(const int reason)
       ResourceFree(m_eq_res_name);
    ChartRedraw(0);
    Print("Gold X9 EA MT4 Deinitialized (Reason: ", reason, ").");
+  }
+
+//+------------------------------------------------------------------+
+//| Strategy Tester completion hook                                  |
+//+------------------------------------------------------------------+
+double OnTester()
+  {
+   MaybeWriteBacktestHtmlReport();
+   return(0.0);
   }
 
 //+------------------------------------------------------------------+
@@ -2918,6 +2936,698 @@ void RenderProfitAnalyserPanel()
    ObjectDelete(0, GUI_PA_PREFIX + "BtnPaNext");
    int foot_y = sum_y + 46;
    CreateOrUpdateText(GUI_PA_PREFIX + "FootNote", StringFormat("SHOWING %d OF %d TRADING DAYS  |  CLOSED EA TRADES ONLY", shown_days, m_pa_day_count), cw_l + 4, foot_y + 3, InpPanelMutedColor, 7, false, "Consolas");
+  }
+
+//+------------------------------------------------------------------+
+//| HTML BACKTEST REPORT (native MQL4, offline, self-contained)      |
+//| Auto-written when the Strategy Tester finishes.                  |
+//| Inline CSS + inline SVG: equity graph, drawdown graph, donut     |
+//| win-rate circle, bars by strategy / hour / weekday, monthly map. |
+//+------------------------------------------------------------------+
+
+//--- Small formatting helpers
+string RepHex2(int v)
+  {
+   string digits = "0123456789abcdef";
+   if(v < 0) v = 0;
+   if(v > 255) v = 255;
+   int hi = v / 16;
+   int lo = v - hi * 16;
+   return StringSubstr(digits, hi, 1) + StringSubstr(digits, lo, 1);
+  }
+
+string RepRgb(int r, int g, int b)
+  {
+   return "#" + RepHex2(r) + RepHex2(g) + RepHex2(b);
+  }
+
+string RepMoney(double v)
+  {
+   if(v < 0.0) return "-$" + DoubleToString(MathAbs(v), 2);
+   return "$" + DoubleToString(v, 2);
+  }
+
+string RepSignedMoney(double v)
+  {
+   if(v > 0.0) return "+$" + DoubleToString(v, 2);
+   if(v < 0.0) return "-$" + DoubleToString(MathAbs(v), 2);
+   return "$0.00";
+  }
+
+string RepCls(double v)
+  {
+   if(v > 0.0000001)  return "pos";
+   if(v < -0.0000001) return "neg";
+   return "mut";
+  }
+
+string RepDowName(int dow)
+  {
+   if(dow == 0) return "SUN";
+   if(dow == 1) return "MON";
+   if(dow == 2) return "TUE";
+   if(dow == 3) return "WED";
+   if(dow == 4) return "THU";
+   if(dow == 5) return "FRI";
+   return "SAT";
+  }
+
+string RepDur(double minutes)
+  {
+   int m = (int)MathRound(minutes);
+   if(m < 60) return IntegerToString(m) + "m";
+   int hh = m / 60;
+   int mm = m - hh * 60;
+   if(hh < 48) return IntegerToString(hh) + "h " + IntegerToString(mm) + "m";
+   int dd = hh / 24;
+   return IntegerToString(dd) + "d " + IntegerToString(hh - dd * 24) + "h";
+  }
+
+string RepHeat(double v, double max_abs)
+  {
+   double t = (max_abs > 0.0) ? MathMin(1.0, MathAbs(v) / max_abs) : 0.0;
+   if(t < 0.08) return "#161d2b";
+   int r0 = 22, g0 = 29, b0 = 43;
+   int r1, g1, b1;
+   if(v >= 0.0) { r1 = 0;   g1 = 235; b1 = 160; }
+   else         { r1 = 255; g1 = 46;  b1 = 91;  }
+   int r = (int)MathRound((double)r0 + ((double)(r1 - r0)) * t);
+   int g = (int)MathRound((double)g0 + ((double)(g1 - g0)) * t);
+   int b = (int)MathRound((double)b0 + ((double)(b1 - b0)) * t);
+   return RepRgb(r, g, b);
+  }
+
+//--- SVG: line / area curve (equity, underwater)
+string RepSvgCurve(double &vals[], int w, int h, string stroke, bool area)
+  {
+   int n = ArraySize(vals);
+   if(n < 2)
+      return "<div class='mut' style='padding:24px 0'>not enough closed trades</div>";
+
+   double vmin = vals[0], vmax = vals[0];
+   for(int i = 1; i < n; i++)
+     {
+      if(vals[i] < vmin) vmin = vals[i];
+      if(vals[i] > vmax) vmax = vals[i];
+     }
+   double span = vmax - vmin;
+   if(span <= 0.0) span = 1.0;
+
+   int pad = 8;
+   string pts = "";
+   for(int i = 0; i < n; i++)
+     {
+      int x = pad + (int)MathRound(((double)i / (double)(n - 1)) * (double)(w - 2 * pad));
+      int y = pad + (int)MathRound((1.0 - (vals[i] - vmin) / span) * (double)(h - 2 * pad));
+      pts += StringFormat("%d,%d ", x, y);
+     }
+
+   string s = "<svg viewBox='0 0 " + IntegerToString(w) + " " + IntegerToString(h) +
+              "' width='100%' height='" + IntegerToString(h) +
+              "' preserveAspectRatio='none' xmlns='http://www.w3.org/2000/svg'>";
+   if(area)
+      s += "<polygon fill='" + stroke + "' fill-opacity='0.13' stroke='none' points='" +
+           IntegerToString(pad) + "," + IntegerToString(h - pad) + " " + pts +
+           IntegerToString(w - pad) + "," + IntegerToString(h - pad) + "'/>";
+   s += "<polyline fill='none' stroke='" + stroke + "' stroke-width='2' stroke-linejoin='round' stroke-linecap='round' points='" + pts + "'/>";
+   s += "</svg>";
+   return s;
+  }
+
+//--- SVG: horizontal bars
+string RepSvgBars(string &labels[], double &vals[], int w, int bar_h)
+  {
+   int n = ArraySize(vals);
+   if(n <= 0)
+      return "<div class='mut' style='padding:18px 0'>no data</div>";
+
+   double max_abs = 0.0;
+   for(int i = 0; i < n; i++)
+     {
+      double a = MathAbs(vals[i]);
+      if(a > max_abs) max_abs = a;
+     }
+   if(max_abs <= 0.0) max_abs = 1.0;
+
+   int label_w = 66;
+   int val_w   = 94;
+   int track_x = label_w;
+   int track_w = w - label_w - val_w;
+   if(track_w < 80) track_w = 80;
+
+   int h = n * bar_h + 6;
+   string s = "<svg viewBox='0 0 " + IntegerToString(w) + " " + IntegerToString(h) +
+              "' width='100%' height='" + IntegerToString(h) + "' xmlns='http://www.w3.org/2000/svg'>";
+
+   for(int i = 0; i < n; i++)
+     {
+      int y  = 3 + i * bar_h;
+      int bh = bar_h - 8;
+      if(bh < 6) bh = 6;
+      string col = (vals[i] >= 0.0) ? "#00eba0" : "#ff2e5b";
+      int bw = (int)MathRound((MathAbs(vals[i]) / max_abs) * (double)(track_w - 4));
+      if(bw < 1) bw = 1;
+
+      s += "<text x='0' y='" + IntegerToString(y + bh) + "' fill='#919eb4' font-size='11' font-family='Segoe UI'>" + labels[i] + "</text>";
+      s += "<rect x='" + IntegerToString(track_x) + "' y='" + IntegerToString(y) + "' width='" + IntegerToString(track_w) + "' height='" + IntegerToString(bh) + "' rx='3' fill='#101623'/>";
+      s += "<rect x='" + IntegerToString(track_x) + "' y='" + IntegerToString(y) + "' width='" + IntegerToString(bw) + "' height='" + IntegerToString(bh) + "' rx='3' fill='" + col + "' fill-opacity='0.85'/>";
+      s += "<text x='" + IntegerToString(w) + "' y='" + IntegerToString(y + bh) + "' text-anchor='end' fill='" + col + "' font-size='11' font-family='Consolas'>" + RepSignedMoney(vals[i]) + "</text>";
+     }
+
+   s += "</svg>";
+   return s;
+  }
+
+//--- SVG: donut (win-rate circle)
+string RepSvgDonut(double pct, string center_txt)
+  {
+   int    r    = 58;
+   double circ = 2.0 * 3.14159265358979 * (double)r;
+   double p    = MathMax(0.0, MathMin(100.0, pct));
+   double on   = circ * (p / 100.0);
+   double off  = circ - on;
+
+   string s = "<svg viewBox='0 0 150 150' width='150' height='150' xmlns='http://www.w3.org/2000/svg'>";
+   s += "<circle cx='75' cy='75' r='58' fill='none' stroke='#ff2e5b' stroke-width='15' stroke-opacity='0.30'/>";
+   s += "<circle cx='75' cy='75' r='58' fill='none' stroke='#00eba0' stroke-width='15' stroke-dasharray='" +
+        DoubleToString(on, 1) + " " + DoubleToString(off, 1) +
+        "' transform='rotate(-90 75 75)' stroke-linecap='butt'/>";
+   s += "<text x='75' y='72' text-anchor='middle' fill='#e8f0fc' font-size='21' font-weight='700' font-family='Segoe UI'>" + center_txt + "</text>";
+   s += "<text x='75' y='90' text-anchor='middle' fill='#919eb4' font-size='10' letter-spacing='1.2' font-family='Segoe UI'>WIN RATE</text>";
+   s += "</svg>";
+   return s;
+  }
+
+//--- File writer (Common\Files first, then local MQL4\Files)
+void RepWriteFile(string base_name, string content)
+  {
+   string fname = base_name + ".html";
+   bool   used_common = true;
+   int h = FileOpen(fname, FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(h == INVALID_HANDLE)
+     {
+      used_common = false;
+      h = FileOpen(fname, FILE_WRITE|FILE_TXT|FILE_ANSI);
+     }
+   if(h == INVALID_HANDLE)
+     {
+      Print("Gold X9 HTML report: cannot create ", fname, " (error ", GetLastError(), ")");
+      return;
+     }
+
+   int total = StringLen(content);
+   int pos   = 0;
+   while(pos < total)
+     {
+      int chunk = 4096;
+      if(total - pos < chunk) chunk = total - pos;
+      FileWriteString(h, StringSubstr(content, pos, chunk));
+      pos += chunk;
+     }
+   FileClose(h);
+
+   Print("================================================================");
+   Print("Gold X9 HTML BACKTEST REPORT WRITTEN: ", fname);
+   if(used_common)
+      Print("Look in: ", TerminalInfoString(TERMINAL_COMMONDATA_PATH), "\\Files\\", fname);
+   else
+      Print("Look in: ", TerminalInfoString(TERMINAL_DATA_PATH), "\\MQL4\\Files\\", fname);
+   Print("Open the .html file with any web browser (works offline).");
+   Print("================================================================");
+  }
+
+//--- Guard: write exactly once when the tester finishes
+void MaybeWriteBacktestHtmlReport()
+  {
+   if(!InpGenerateHtmlReport) return;
+   if(!IsTesting())           return;
+   if(IsOptimization())       return;
+   if(m_report_written)       return;
+   m_report_written = true;
+   GenerateBacktestHtmlReport();
+  }
+
+//+------------------------------------------------------------------+
+//| Build + write the full HTML report                               |
+//+------------------------------------------------------------------+
+void GenerateBacktestHtmlReport()
+  {
+   int hist_total = OrdersHistoryTotal();
+   if(hist_total <= 0)
+     {
+      Print("Gold X9 HTML report: no closed trades, skipped.");
+      return;
+     }
+
+   double   net[];  double lots[];  datetime ct[];  datetime ot[];
+   int      typ[];  int magic[];    double dur[];   int n = 0;
+
+   //--- 1) Collect closed EA trades (symbol + magic range, real fills)
+   for(int i = 0; i < hist_total; i++)
+     {
+      if(!OrderSelect(i, SELECT_BY_POS, MODE_HISTORY)) continue;
+      if(OrderSymbol() != Symbol())                    continue;
+      int mg = OrderMagicNumber();
+      if(mg < InpMagicNumber + 1 || mg > InpMagicNumber + 9) continue;
+      if(OrderType() > OP_SELL)                        continue;
+
+      datetime c = OrderCloseTime();
+      if(c <= 0) c = OrderOpenTime();
+      if(c <= 0) continue;
+
+      ArrayResize(net,   n + 1);
+      ArrayResize(lots,  n + 1);
+      ArrayResize(ct,    n + 1);
+      ArrayResize(ot,    n + 1);
+      ArrayResize(typ,   n + 1);
+      ArrayResize(magic, n + 1);
+      ArrayResize(dur,   n + 1);
+
+      net[n]   = OrderProfit() + OrderSwap() + OrderCommission();
+      lots[n]  = OrderLots();
+      ct[n]    = c;
+      ot[n]    = OrderOpenTime();
+      typ[n]   = OrderType();
+      magic[n] = mg;
+      dur[n]   = (double)(c - OrderOpenTime()) / 60.0;
+      if(dur[n] < 0.0) dur[n] = 0.0;
+      n++;
+     }
+
+   if(n <= 0)
+     {
+      Print("Gold X9 HTML report: no matching closed trades, skipped.");
+      return;
+     }
+
+   //--- 2) Chronological index (history is normally already ordered)
+   int order[];
+   ArrayResize(order, n);
+   for(int i = 0; i < n; i++) order[i] = i;
+   bool is_sorted = true;
+   for(int i = 1; i < n; i++)
+     {
+      if(ct[order[i]] < ct[order[i - 1]])
+        {
+         is_sorted = false;
+         break;
+        }
+     }
+   if(!is_sorted && n <= 8000)
+     {
+      for(int s = 1; s < n; s++)
+        {
+         int key_id = order[s];
+         int p      = s - 1;
+         while(p >= 0 && ct[order[p]] > ct[key_id])
+           {
+            order[p + 1] = order[p];
+            p--;
+           }
+         order[p + 1] = key_id;
+        }
+     }
+
+   //--- 3) Core statistics
+   double total_net = 0.0, gp = 0.0, gl = 0.0, total_lots = 0.0;
+   double dur_sum = 0.0, dur_max = 0.0, best_trade = 0.0, worst_trade = 0.0;
+   int wins = 0, losses = 0, be = 0, longs = 0, shorts = 0, lwins = 0, swins = 0;
+   int cur_w = 0, cur_l = 0, max_w = 0, max_l = 0;
+
+   double net_by_strat[]; int cnt_by_strat[]; int win_by_strat[];
+   double net_by_hour[];  int cnt_by_hour[];
+   double net_by_dow[];   int cnt_by_dow[];
+
+   ArrayResize(net_by_strat, 9); ArrayResize(cnt_by_strat, 9); ArrayResize(win_by_strat, 9);
+   ArrayResize(net_by_hour, 24); ArrayResize(cnt_by_hour, 24);
+   ArrayResize(net_by_dow, 7);   ArrayResize(cnt_by_dow, 7);
+   for(int i = 0; i < 9; i++)  { net_by_strat[i] = 0.0; cnt_by_strat[i] = 0; win_by_strat[i] = 0; }
+   for(int i = 0; i < 24; i++) { net_by_hour[i]  = 0.0; cnt_by_hour[i]  = 0; }
+   for(int i = 0; i < 7; i++)  { net_by_dow[i]   = 0.0; cnt_by_dow[i]   = 0; }
+
+   double eqs[];
+   ArrayResize(eqs, n + 1);
+   eqs[0] = 0.0;
+   double running = 0.0;
+
+   for(int k = 0; k < n; k++)
+     {
+      int id = order[k];
+      double pv = net[id];
+      running += pv;
+      eqs[k + 1] = running;
+
+      total_net  += pv;
+      total_lots += lots[id];
+      dur_sum    += dur[id];
+      if(dur[id] > dur_max) dur_max = dur[id];
+      if(pv > best_trade)   best_trade  = pv;
+      if(pv < worst_trade)  worst_trade = pv;
+
+      if(pv > 0.0)      { wins++;   gp += pv;        cur_w++; cur_l = 0; if(cur_w > max_w) max_w = cur_w; }
+      else if(pv < 0.0) { losses++; gl += MathAbs(pv); cur_l++; cur_w = 0; if(cur_l > max_l) max_l = cur_l; }
+      else              { be++; }
+
+      if(typ[id] == OP_BUY) { longs++; if(pv > 0.0) lwins++; }
+      else                  { shorts++; if(pv > 0.0) swins++; }
+
+      int si = magic[id] - InpMagicNumber - 1;
+      if(si >= 0 && si < 9)
+        {
+         net_by_strat[si] += pv;
+         cnt_by_strat[si]++;
+         if(pv > 0.0) win_by_strat[si]++;
+        }
+
+      MqlDateTime td;
+      TimeToStruct(ct[id], td);
+      if(td.hour >= 0 && td.hour < 24)
+        {
+         net_by_hour[td.hour] += pv;
+         cnt_by_hour[td.hour]++;
+        }
+      if(td.day_of_week >= 0 && td.day_of_week < 7)
+        {
+         net_by_dow[td.day_of_week] += pv;
+         cnt_by_dow[td.day_of_week]++;
+        }
+     }
+
+   //--- 4) Equity start / drawdown profile
+   double start_bal = AccountBalance() - total_net;
+   if(start_bal <= 0.0) start_bal = AccountBalance();
+   double final_bal = start_bal + total_net;
+
+   double dd_series[];
+   ArrayResize(dd_series, n + 1);
+   double peak_eq = start_bal, max_dd = 0.0, max_dd_pct = 0.0;
+   for(int k = 0; k <= n; k++)
+     {
+      double eqv = start_bal + eqs[k];
+      if(eqv > peak_eq) peak_eq = eqv;
+      double dd = peak_eq - eqv;
+      if(dd > max_dd) max_dd = dd;
+      double ddp = (peak_eq > 0.0) ? (dd / peak_eq) * 100.0 : 0.0;
+      if(ddp > max_dd_pct) max_dd_pct = ddp;
+      dd_series[k] = -ddp;
+     }
+
+   //--- 5) Monthly aggregation
+   int    mkey[]; double mnet[]; int mcnt[]; int mwin[];
+   int    mcount = 0;
+   for(int k = 0; k < n; k++)
+     {
+      int id = order[k];
+      MqlDateTime td;
+      TimeToStruct(ct[id], td);
+      int key = td.year * 100 + td.mon;
+      int found = -1;
+      for(int m = 0; m < mcount; m++)
+        {
+         if(mkey[m] == key) { found = m; break; }
+        }
+      if(found < 0)
+        {
+         ArrayResize(mkey, mcount + 1);
+         ArrayResize(mnet, mcount + 1);
+         ArrayResize(mcnt, mcount + 1);
+         ArrayResize(mwin, mcount + 1);
+         found = mcount;
+         mkey[found] = key; mnet[found] = 0.0; mcnt[found] = 0; mwin[found] = 0;
+         mcount++;
+        }
+      mnet[found] += net[id];
+      mcnt[found]++;
+      if(net[id] > 0.0) mwin[found]++;
+     }
+   double month_max = 0.0;
+   for(int m = 0; m < mcount; m++)
+     {
+      if(MathAbs(mnet[m]) > month_max) month_max = MathAbs(mnet[m]);
+     }
+
+   //--- 6) Daily aggregates (reuse the Profit Analyser engine)
+   BuildDailyProfitStats(true);
+   double day_best = 0.0, day_worst = 0.0;
+   for(int d = 0; d < m_pa_day_count; d++)
+     {
+      if(m_pa_days[d].profit > day_best)  day_best  = m_pa_days[d].profit;
+      if(m_pa_days[d].profit < day_worst) day_worst = m_pa_days[d].profit;
+     }
+
+   //--- 7) Derived ratios
+   int    closed     = wins + losses;
+   double win_rate   = (closed > 0) ? (100.0 * (double)wins / (double)closed) : 0.0;
+   double pf         = (gl > 0.0000001) ? (gp / gl) : ((gp > 0.0) ? 99.99 : 0.0);
+   double expectancy = (n > 0) ? (total_net / (double)n) : 0.0;
+   double avg_win    = (wins > 0) ? (gp / (double)wins) : 0.0;
+   double avg_loss   = (losses > 0) ? (gl / (double)losses) : 0.0;
+   double payoff     = (avg_loss > 0.0000001) ? (avg_win / avg_loss) : ((avg_win > 0.0) ? 9.99 : 0.0);
+   double recovery   = (max_dd > 0.0000001) ? (total_net / max_dd) : 0.0;
+   double net_pct    = (start_bal > 0.0) ? (total_net / start_bal) * 100.0 : 0.0;
+   double avg_lots   = (n > 0) ? (total_lots / (double)n) : 0.0;
+   double avg_dur    = (n > 0) ? (dur_sum / (double)n) : 0.0;
+   double long_wr    = (longs  > 0) ? (100.0 * (double)lwins / (double)longs)  : 0.0;
+   double short_wr   = (shorts > 0) ? (100.0 * (double)swins / (double)shorts) : 0.0;
+
+   datetime t_from = ct[order[0]];
+   datetime t_to   = ct[order[n - 1]];
+
+   //--- 8) Build the HTML ------------------------------------------------
+   string H = "";
+   H += "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>";
+   H += "<meta name='viewport' content='width=device-width,initial-scale=1'>";
+   H += "<title>Gold X9 - Backtest Report " + Symbol() + "</title>";
+   H += "<style>";
+   H += "body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#101a2c 0%,#0a0e17 55%,#080b12 100%);color:#e8f0fc;font-family:'Segoe UI',Arial,sans-serif}";
+   H += ".wrap{max-width:1220px;margin:0 auto;padding:26px 20px 40px}";
+   H += "h1{margin:0;font-size:23px;letter-spacing:2.4px;font-weight:700}";
+   H += "h1 span{color:#00e5ff}";
+   H += ".sub{color:#8fa0bb;font-size:12px;margin-top:6px}";
+   H += ".badges{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px}";
+   H += ".badge{padding:3px 10px;border-radius:999px;font-size:11px;background:#101a2b;color:#38bdf8;border:1px solid #1c3f5c}";
+   H += ".grid{display:grid;gap:14px;margin-top:14px}";
+   H += ".g6{grid-template-columns:repeat(6,minmax(0,1fr))}";
+   H += ".g3{grid-template-columns:repeat(3,minmax(0,1fr))}";
+   H += ".g2{grid-template-columns:2fr 1fr}";
+   H += ".g2b{grid-template-columns:1fr 1fr}";
+   H += "@media(max-width:1000px){.g6{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:1fr}.g2,.g2b{grid-template-columns:1fr}}";
+   H += ".card{background:linear-gradient(180deg,#1a2232 0%,#131a27 100%);border:1px solid #2b3852;border-radius:14px;padding:15px 16px;box-shadow:0 0 0 1px rgba(0,229,255,.05),0 10px 26px rgba(0,0,0,.45)}";
+   H += ".card h3{margin:0 0 12px;font-size:11px;letter-spacing:1.5px;color:#7fb2ff;text-transform:uppercase;font-weight:700}";
+   H += ".kpi .lbl{font-size:10px;letter-spacing:1.2px;color:#8fa0bb;text-transform:uppercase}";
+   H += ".kpi .v{font-size:20px;font-weight:700;margin-top:5px;font-family:Consolas,monospace}";
+   H += ".kpi .s{font-size:10px;color:#6f7f99;margin-top:3px}";
+   H += ".pos{color:#00eba0}.neg{color:#ff2e5b}.mut{color:#8fa0bb}";
+   H += "table{width:100%;border-collapse:collapse;font-size:12px}";
+   H += "th{color:#7fb2ff;text-align:left;font-weight:600;border-bottom:1px solid #2b3852;padding:7px 6px;font-size:10px;letter-spacing:1px;text-transform:uppercase}";
+   H += "td{padding:6px;border-bottom:1px solid #1c2433;font-family:Consolas,monospace;font-size:11.5px}";
+   H += "tbody tr:nth-child(even) td{background:#151c29}";
+   H += ".r{text-align:right}.c{text-align:center}";
+   H += ".track{background:#101623;border-radius:4px;height:8px;width:100%;overflow:hidden}";
+   H += ".fill{height:100%;border-radius:4px}";
+   H += ".mono{font-family:Consolas,monospace}";
+   H += ".foot{color:#5b6880;font-size:11px;margin-top:22px;line-height:1.7}";
+   H += ".split{display:flex;gap:16px;align-items:center;flex-wrap:wrap}";
+   H += ".legend{font-size:12px;line-height:1.9}";
+   H += ".dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px}";
+   H += "</style></head><body><div class='wrap'>";
+
+   //--- Header
+   H += "<h1>GOLD X9 <span>BACKTEST REPORT</span></h1>";
+   H += "<div class='sub'>Native MetaTrader 4 Strategy Tester analysis - closed EA trades only</div>";
+   H += "<div class='badges'>";
+   H += "<span class='badge'>" + Symbol() + "</span>";
+   H += "<span class='badge'>TF " + TFToString((ENUM_TIMEFRAMES)Period()) + "</span>";
+   H += "<span class='badge'>" + TimeToString(t_from, TIME_DATE|TIME_MINUTES) + "  to  " + TimeToString(t_to, TIME_DATE|TIME_MINUTES) + "</span>";
+   H += "<span class='badge'>" + IntegerToString(n) + " closed trades</span>";
+   H += "<span class='badge'>MAGIC " + IntegerToString(InpMagicNumber) + "+1..9</span>";
+   H += "<span class='badge'>LOT " + DoubleToString(InpFixedLotSize, 2) + " FIXED</span>";
+   H += "<span class='badge'>" + AccountCurrency() + " - " + AccountCompany() + "</span>";
+   H += "</div>";
+
+   //--- KPI cards
+   H += "<div class='grid g6'>";
+   H += "<div class='card kpi'><div class='lbl'>Net Profit</div><div class='v " + RepCls(total_net) + "'>" + RepSignedMoney(total_net) + "</div><div class='s'>" + DoubleToString(net_pct, 2) + "% of start balance</div></div>";
+   H += "<div class='card kpi'><div class='lbl'>Profit Factor</div><div class='v " + ((pf >= 1.0) ? "pos" : "neg") + "'>" + DoubleToString(pf, 2) + "</div><div class='s'>GP " + RepMoney(gp) + " / GL " + RepMoney(gl) + "</div></div>";
+   H += "<div class='card kpi'><div class='lbl'>Win Rate</div><div class='v " + ((win_rate >= 50.0) ? "pos" : "mut") + "'>" + DoubleToString(win_rate, 1) + "%</div><div class='s'>" + IntegerToString(wins) + "W / " + IntegerToString(losses) + "L / " + IntegerToString(be) + "BE</div></div>";
+   H += "<div class='card kpi'><div class='lbl'>Max Drawdown</div><div class='v neg'>" + RepMoney(max_dd) + "</div><div class='s'>" + DoubleToString(max_dd_pct, 2) + "% peak-to-trough</div></div>";
+   H += "<div class='card kpi'><div class='lbl'>Expectancy</div><div class='v " + RepCls(expectancy) + "'>" + RepSignedMoney(expectancy) + "</div><div class='s'>per closed trade</div></div>";
+   H += "<div class='card kpi'><div class='lbl'>Recovery Factor</div><div class='v " + ((recovery >= 1.0) ? "pos" : "mut") + "'>" + DoubleToString(recovery, 2) + "</div><div class='s'>net / max drawdown</div></div>";
+   H += "</div>";
+
+   //--- Equity + drawdown graphs
+   H += "<div class='grid g2'>";
+   H += "<div class='card'><h3>Equity Curve - cumulative closed-trade P/L</h3>" + RepSvgCurve(eqs, 760, 240, "#00e5ff", true) + "</div>";
+   H += "<div class='card'><h3>Drawdown (underwater, %)</h3>" + RepSvgCurve(dd_series, 460, 240, "#ff2e5b", true) + "</div>";
+   H += "</div>";
+
+   //--- Donut + monthly
+   H += "<div class='grid g3'>";
+   H += "<div class='card'><h3>Win Rate Circle</h3><div class='split'>" + RepSvgDonut(win_rate, DoubleToString(win_rate, 1) + "%");
+   H += "<div class='legend'>";
+   H += "<div><span class='dot' style='background:#00eba0'></span>Wins: <b class='pos'>" + IntegerToString(wins) + "</b></div>";
+   H += "<div><span class='dot' style='background:#ff2e5b'></span>Losses: <b class='neg'>" + IntegerToString(losses) + "</b></div>";
+   H += "<div><span class='dot' style='background:#38bdf8'></span>Long WR: <b>" + DoubleToString(long_wr, 1) + "%</b> (" + IntegerToString(longs) + ")</div>";
+   H += "<div><span class='dot' style='background:#a855f7'></span>Short WR: <b>" + DoubleToString(short_wr, 1) + "%</b> (" + IntegerToString(shorts) + ")</div>";
+   H += "</div></div></div>";
+   H += "<div class='card'><h3>Strategy Contribution (S1-S9)</h3>";
+   string lab_s[]; double val_s[];
+   int sc = 0;
+      for(int i = 0; i < 9; i++)
+        {
+         if(cnt_by_strat[i] <= 0) continue;
+         ArrayResize(lab_s, sc + 1); ArrayResize(val_s, sc + 1);
+         double swr = (cnt_by_strat[i] > 0) ? (100.0 * (double)win_by_strat[i] / (double)cnt_by_strat[i]) : 0.0;
+         lab_s[sc] = "S" + IntegerToString(i + 1) + " " + IntegerToString(cnt_by_strat[i]) + "t " + DoubleToString(swr, 0) + "%";
+         val_s[sc] = net_by_strat[i];
+         sc++;
+        }
+   H += RepSvgBars(lab_s, val_s, 380, 26);
+   H += "</div>";
+   H += "<div class='card'><h3>Weekday P/L</h3>";
+   string lab_w[]; double val_w[];
+   int wc = 0;
+      for(int i = 0; i < 7; i++)
+        {
+         if(cnt_by_dow[i] <= 0) continue;
+         ArrayResize(lab_w, wc + 1); ArrayResize(val_w, wc + 1);
+         lab_w[wc] = RepDowName(i) + " (" + IntegerToString(cnt_by_dow[i]) + ")";
+         val_w[wc] = net_by_dow[i];
+         wc++;
+        }
+   H += RepSvgBars(lab_w, val_w, 380, 26);
+   H += "</div></div>";
+
+   //--- Hour bars
+   H += "<div class='card' style='margin-top:14px'><h3>Hour of Day P/L (server time)</h3>";
+   string lab_h[]; double val_h[];
+   int hc = 0;
+      for(int i = 0; i < 24; i++)
+        {
+         if(cnt_by_hour[i] <= 0) continue;
+         ArrayResize(lab_h, hc + 1); ArrayResize(val_h, hc + 1);
+         lab_h[hc] = StringFormat("%02d:00", i);
+         val_h[hc] = net_by_hour[i];
+         hc++;
+        }
+   H += RepSvgBars(lab_h, val_h, 1140, 22);
+   H += "</div>";
+
+   //--- Monthly heat table + 5-day table
+   H += "<div class='grid g2b'>";
+   H += "<div class='card'><h3>Monthly Performance</h3>";
+   H += "<table><thead><tr><th>Month</th><th class='r'>Net</th><th class='r'>Trades</th><th class='r'>Win %</th><th style='width:34%'>Share</th></tr></thead><tbody>";
+   int m_rows = 0;
+   for(int m = mcount - 1; m >= 0 && m_rows < 24; m--)
+     {
+      int yyyy = mkey[m] / 100;
+      int mm   = mkey[m] - yyyy * 100;
+      int bw   = (month_max > 0.0) ? (int)MathRound((MathAbs(mnet[m]) / month_max) * 100.0) : 0;
+      if(bw < 2) bw = 2;
+      string barcol = (mnet[m] >= 0.0) ? "#00eba0" : "#ff2e5b";
+      double mwr = (mcnt[m] > 0) ? (100.0 * (double)mwin[m] / (double)mcnt[m]) : 0.0;
+      H += "<tr><td>" + StringFormat("%04d.%02d", yyyy, mm) + "</td>";
+      H += "<td class='r " + RepCls(mnet[m]) + "'>" + RepSignedMoney(mnet[m]) + "</td>";
+      H += "<td class='r'>" + IntegerToString(mcnt[m]) + "</td>";
+      H += "<td class='r'>" + DoubleToString(mwr, 0) + "%</td>";
+      H += "<td><div class='track'><div class='fill' style='width:" + IntegerToString(bw) + "%;background:" + barcol + "'></div></div></td></tr>";
+      m_rows++;
+     }
+   H += "</tbody></table></div>";
+
+   H += "<div class='card'><h3>Last 5 Trading Days</h3>";
+   H += "<table><thead><tr><th>Date</th><th class='r'>Lot</th><th class='r'>Profit</th><th class='r'>Gain</th><th class='r'>W/R</th></tr></thead><tbody>";
+   int shown5 = (m_pa_day_count < 5) ? m_pa_day_count : 5;
+   for(int d = 0; d < shown5; d++)
+     {
+      H += "<tr><td style='background:" + RepHeat(m_pa_days[d].profit, (MathAbs(day_best) > MathAbs(day_worst) ? MathAbs(day_best) : MathAbs(day_worst))) + "'>" + PaDateString(m_pa_days[d].day_id) + "</td>";
+      H += "<td class='r'>" + DoubleToString(m_pa_days[d].lots, 2) + "</td>";
+      H += "<td class='r " + RepCls(m_pa_days[d].profit) + "'>" + RepSignedMoney(m_pa_days[d].profit) + "</td>";
+      H += "<td class='r " + RepCls(m_pa_days[d].gain_pct) + "'>" + StringFormat("%+.2f%%", m_pa_days[d].gain_pct) + "</td>";
+      H += "<td class='r'>" + DoubleToString(m_pa_days[d].win_rate, 0) + "%</td></tr>";
+     }
+   if(shown5 == 0)
+      H += "<tr><td colspan='5' class='mut c'>no closed trades yet</td></tr>";
+   H += "</tbody></table>";
+   H += "<div class='sub' style='margin-top:10px'>Best day " + RepSignedMoney(day_best) + "  |  Worst day " + RepSignedMoney(day_worst) + "</div>";
+   H += "</div></div>";
+
+   //--- Detailed stats
+   H += "<div class='card' style='margin-top:14px'><h3>Detailed Statistics</h3>";
+   H += "<div class='grid g3' style='margin-top:0;gap:10px'>";
+   H += "<table><tbody>";
+   H += "<tr><td class='mut'>Start balance (est.)</td><td class='r'>" + RepMoney(start_bal) + "</td></tr>";
+   H += "<tr><td class='mut'>Final balance</td><td class='r'>" + RepMoney(final_bal) + "</td></tr>";
+   H += "<tr><td class='mut'>Total net profit</td><td class='r " + RepCls(total_net) + "'>" + RepSignedMoney(total_net) + "</td></tr>";
+   H += "<tr><td class='mut'>Return on start balance</td><td class='r " + RepCls(net_pct) + "'>" + StringFormat("%+.2f%%", net_pct) + "</td></tr>";
+   H += "<tr><td class='mut'>Gross profit</td><td class='r pos'>" + RepMoney(gp) + "</td></tr>";
+   H += "<tr><td class='mut'>Gross loss</td><td class='r neg'>" + RepMoney(gl) + "</td></tr>";
+   H += "<tr><td class='mut'>Profit factor</td><td class='r'>" + DoubleToString(pf, 2) + "</td></tr>";
+   H += "<tr><td class='mut'>Expected payoff</td><td class='r " + RepCls(expectancy) + "'>" + RepSignedMoney(expectancy) + "</td></tr>";
+   H += "<tr><td class='mut'>Recovery factor</td><td class='r'>" + DoubleToString(recovery, 2) + "</td></tr>";
+   H += "</tbody></table>";
+   H += "<table><tbody>";
+   H += "<tr><td class='mut'>Total trades</td><td class='r'>" + IntegerToString(n) + "</td></tr>";
+   H += "<tr><td class='mut'>Winning / losing / BE</td><td class='r'>" + IntegerToString(wins) + " / " + IntegerToString(losses) + " / " + IntegerToString(be) + "</td></tr>";
+   H += "<tr><td class='mut'>Win rate</td><td class='r'>" + DoubleToString(win_rate, 1) + "%</td></tr>";
+   H += "<tr><td class='mut'>Average win</td><td class='r pos'>" + RepMoney(avg_win) + "</td></tr>";
+   H += "<tr><td class='mut'>Average loss</td><td class='r neg'>" + RepMoney(avg_loss) + "</td></tr>";
+   H += "<tr><td class='mut'>Payoff ratio</td><td class='r'>" + DoubleToString(payoff, 2) + "</td></tr>";
+   H += "<tr><td class='mut'>Largest win</td><td class='r pos'>" + RepMoney(best_trade) + "</td></tr>";
+   H += "<tr><td class='mut'>Largest loss</td><td class='r neg'>" + RepMoney(worst_trade) + "</td></tr>";
+   H += "<tr><td class='mut'>Max consecutive wins / losses</td><td class='r'>" + IntegerToString(max_w) + " / " + IntegerToString(max_l) + "</td></tr>";
+   H += "</tbody></table>";
+   H += "<table><tbody>";
+   H += "<tr><td class='mut'>Max drawdown</td><td class='r neg'>" + RepMoney(max_dd) + " (" + DoubleToString(max_dd_pct, 2) + "%)</td></tr>";
+   H += "<tr><td class='mut'>Total volume</td><td class='r'>" + DoubleToString(total_lots, 2) + " lots</td></tr>";
+   H += "<tr><td class='mut'>Average lot per trade</td><td class='r'>" + DoubleToString(avg_lots, 2) + "</td></tr>";
+   H += "<tr><td class='mut'>Long trades / win %</td><td class='r'>" + IntegerToString(longs) + " / " + DoubleToString(long_wr, 1) + "%</td></tr>";
+   H += "<tr><td class='mut'>Short trades / win %</td><td class='r'>" + IntegerToString(shorts) + " / " + DoubleToString(short_wr, 1) + "%</td></tr>";
+   H += "<tr><td class='mut'>Average holding time</td><td class='r'>" + RepDur(avg_dur) + "</td></tr>";
+   H += "<tr><td class='mut'>Longest holding time</td><td class='r'>" + RepDur(dur_max) + "</td></tr>";
+   H += "<tr><td class='mut'>Trading days</td><td class='r'>" + IntegerToString(m_pa_day_count) + "</td></tr>";
+   H += "<tr><td class='mut'>Avg profit per trading day</td><td class='r " + RepCls((m_pa_day_count > 0) ? total_net / (double)m_pa_day_count : 0.0) + "'>" + RepSignedMoney((m_pa_day_count > 0) ? total_net / (double)m_pa_day_count : 0.0) + "</td></tr>";
+   H += "</tbody></table>";
+   H += "</div></div>";
+
+   //--- Trade list (newest first, capped)
+   int cap = 300;
+   int rows_shown = 0;
+   H += "<div class='card' style='margin-top:14px'><h3>Closed Trades (newest first, max " + IntegerToString(cap) + ")</h3>";
+   H += "<table><thead><tr><th>#</th><th>Close time</th><th>Dir</th><th class='r'>Lots</th><th class='r'>Net</th><th class='r'>Held</th><th class='r'>Strategy</th></tr></thead><tbody>";
+   for(int k = n - 1; k >= 0 && rows_shown < cap; k--)
+     {
+      int id = order[k];
+      string dir = (typ[id] == OP_BUY) ? "BUY" : "SELL";
+      string dcol = (typ[id] == OP_BUY) ? "#38bdf8" : "#ff5f82";
+      H += "<tr>";
+      H += "<td class='mut'>" + IntegerToString(k + 1) + "</td>";
+      H += "<td>" + TimeToString(ct[id], TIME_DATE|TIME_MINUTES) + "</td>";
+      H += "<td style='color:" + dcol + ";font-weight:700'>" + dir + "</td>";
+      H += "<td class='r'>" + DoubleToString(lots[id], 2) + "</td>";
+      H += "<td class='r " + RepCls(net[id]) + "'>" + RepSignedMoney(net[id]) + "</td>";
+      H += "<td class='r mut'>" + RepDur(dur[id]) + "</td>";
+      H += "<td class='r mut'>S" + IntegerToString(magic[id] - InpMagicNumber) + "</td>";
+      H += "</tr>";
+      rows_shown++;
+     }
+   H += "</tbody></table>";
+   if(n > cap)
+      H += "<div class='sub' style='margin-top:8px'>Showing the most recent " + IntegerToString(cap) + " of " + IntegerToString(n) + " closed trades.</div>";
+   H += "</div>";
+
+   //--- Footer
+   H += "<div class='foot'>Generated " + TimeToString(TimeLocal(), TIME_DATE|TIME_SECONDS) + " by Gold X9 EA v5.13 (MQL4 native, offline report).<br>";
+   H += "Start balance is an estimate (current balance minus total EA net profit) so deposits/withdrawals made during the run are not represented.<br>";
+   H += "All figures are net of commission and swap, closed EA trades only (symbol " + Symbol() + ", magic " + IntegerToString(InpMagicNumber + 1) + ".." + IntegerToString(InpMagicNumber + 9) + ").</div>";
+   H += "</div></body></html>";
+
+   //--- 9) File name + write
+   string base = InpHtmlReportName + "_" + Symbol() + "_" + TimeToString(TimeLocal(), TIME_DATE|TIME_MINUTES);
+   StringReplace(base, ".", "_");
+   StringReplace(base, ":", "_");
+   StringReplace(base, " ", "_");
+   RepWriteFile(base, H);
   }
 
 //+------------------------------------------------------------------+
