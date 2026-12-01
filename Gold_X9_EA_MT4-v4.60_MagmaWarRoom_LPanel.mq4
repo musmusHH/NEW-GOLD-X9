@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.17"
+#property version   "5.18"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "v5.17: SAVE HTML button on the panel for live accounts + report in MQL4\\Files and Common\\Files."
+#property description "v5.18: strategy/hour filters, per-trade money stop, deeper analytics + full CSV trade export."
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -139,12 +139,19 @@ extern double           InpMaxDailyDDPercent   = 10.0;           // Max Daily Eq
 extern double           InpMaxTotalDDPercent   = 50.0;           // Max Total/HWM Equity Drawdown (%)
 extern bool             InpEnableRandomizer    = false;          // Prop Firm Randomizer Offsets
 extern int              InpRandomMaxPoints     = 15;             // Random Point Variation (+/- Points)
-extern double           InpPendingExpiryHours  = 15.0;           // Pending Order Expiration (Hours)
+extern double           InpPendingExpiryHours  = 4.0;            // Pending Order Expiration (Hours)
 extern double           InpMinClearancePct     = 0.02;           // Min Clearance from Swing %
 
 extern string           InpHeader5             = "=== 5. HTML Backtest Report ===";
 extern bool             InpGenerateHtmlReport  = true;           // Write HTML report when Tester finishes
 extern string           InpHtmlReportName      = "GoldX9_Backtest"; // HTML report file name (no extension)
+extern bool             InpHtmlCsvExport       = true;           // Also export ALL trades to CSV
+extern string           InpHtmlStressPoints    = "10,25,50";     // Slippage stress levels (points)
+
+extern string           InpHeader6             = "=== 6. Analysis Filters (from 11-month study) ===";
+extern string           InpDisableStrategies   = "2,3,9";        // Hard-disable strategies by number (e.g. 2,3,9)
+extern string           InpBlockHours          = "11,12,19";     // Blocked entry hours, server time (e.g. 11,12,19)
+extern double           InpMaxLossPerTradeUSD  = 14.0;           // Hard money stop per trade in account currency (0=OFF)
 
 //--- Equity Curve & Profit Analyser Constants
 #define EQ_MAX_POINTS    500
@@ -157,6 +164,8 @@ extern string           InpHtmlReportName      = "GoldX9_Backtest"; // HTML repo
 
 //--- Global Variables
 SubStrategyConfig m_strategies[9];
+bool              m_hour_blocked[24];   // Analysis filter: blocked entry hours (server time)
+int               m_blocked_count = 0;  // Number of blocked hours parsed at init
 StrategyRuntime   m_runtime[9];
 EquityPoint       m_eq_points[EQ_MAX_POINTS];
 int               m_eq_count             = 0;
@@ -261,6 +270,158 @@ string            m_gv_prefix            = "";
 #define CLR_NEON_CORE_VIO  C'236,214,255' // Inner Violet Filament
 
 //+------------------------------------------------------------------+
+//| Analysis filters: "2,3,9" / "11,12,19" CSV parsing                |
+//+------------------------------------------------------------------+
+bool CsvHasInt(string csv, int value)
+  {
+   int    len = StringLen(csv);
+   string tok = "";
+   for(int i = 0; i <= len; i++)
+     {
+      string ch = (i < len) ? StringSubstr(csv, i, 1) : ",";
+      if(ch == "," || ch == ";" || ch == " " || ch == "|" || ch == "/")
+        {
+         if(StringLen(tok) > 0)
+           {
+            if((int)StringToInteger(tok) == value)
+               return true;
+            tok = "";
+           }
+        }
+      else
+         tok = tok + ch;
+     }
+   return false;
+  }
+
+//+------------------------------------------------------------------+
+//| Parse a CSV int list into an array (returns element count)        |
+//+------------------------------------------------------------------+
+int ParseCsvInts(string csv, int &out[])
+  {
+   ArrayResize(out, 0);
+   int    len = StringLen(csv);
+   int    cnt = 0;
+   string tok = "";
+   for(int i = 0; i <= len; i++)
+     {
+      string ch = (i < len) ? StringSubstr(csv, i, 1) : ",";
+      if(ch == "," || ch == ";" || ch == " " || ch == "|" || ch == "/")
+        {
+         if(StringLen(tok) > 0)
+           {
+            ArrayResize(out, cnt + 1);
+            out[cnt] = (int)StringToInteger(tok);
+            cnt++;
+            tok = "";
+           }
+        }
+      else
+         tok = tok + ch;
+     }
+   return cnt;
+  }
+
+//+------------------------------------------------------------------+
+//| Apply strategy disable list + hour blacklist (called from OnInit) |
+//+------------------------------------------------------------------+
+void ApplyAnalysisFilters()
+  {
+   for(int h = 0; h < 24; h++)
+      m_hour_blocked[h] = false;
+   m_blocked_count = 0;
+   for(int h = 0; h < 24; h++)
+     {
+      if(CsvHasInt(InpBlockHours, h))
+        {
+         m_hour_blocked[h] = true;
+         m_blocked_count++;
+        }
+     }
+
+   string dis = "";
+   for(int i = 1; i <= 9; i++)
+     {
+      if(!CsvHasInt(InpDisableStrategies, i))
+         continue;
+      m_strategies[i - 1].active = false;
+      dis = dis + ((StringLen(dis) > 0) ? "," : "") + "S" + IntegerToString(i);
+     }
+
+   if(!IsOptimization())
+     {
+      string s_dis = "none", s_hrs = "none", s_stop = "OFF";
+      if(StringLen(dis) > 0)          s_dis = dis;
+      if(m_blocked_count > 0)         s_hrs = InpBlockHours;
+      if(InpMaxLossPerTradeUSD > 0.0) s_stop = "$" + DoubleToString(InpMaxLossPerTradeUSD, 2);
+      Print("Gold X9 analysis filters -> disabled=[", s_dis, "] blocked hours=[", s_hrs,
+            "] money stop=", s_stop, " pending expiry=", DoubleToString(InpPendingExpiryHours, 1),
+            "h slippage=", IntegerToString(InpSlippagePoints), "pts");
+     }
+  }
+
+//+------------------------------------------------------------------+
+//| Is the current server hour blacklisted for new entries?           |
+//+------------------------------------------------------------------+
+bool IsEntryHourBlocked()
+  {
+   if(m_blocked_count <= 0)
+      return false;
+   int h = TimeHour(TimeCurrent());
+   if(h < 0 || h > 23)
+      return false;
+   return m_hour_blocked[h];
+  }
+
+//+------------------------------------------------------------------+
+//| Blocked hours: remove leftover EA pendings so they cannot fill    |
+//+------------------------------------------------------------------+
+void CancelPendingsInBlockedHours()
+  {
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+     {
+      if(!OrderSelect(i, SELECT_BY_POS, MODE_TRADES)) continue;
+      if(OrderSymbol() != Symbol()) continue;
+      int mg = OrderMagicNumber();
+      if(mg <= InpMagicNumber || mg > InpMagicNumber + 9) continue;
+      int t = OrderType();
+      if(t == OP_BUY || t == OP_SELL) continue;
+      OrderDelete(OrderTicket());
+     }
+  }
+
+//+------------------------------------------------------------------+
+//| Hard money stop: close any EA position whose P/L breaches the cap |
+//+------------------------------------------------------------------+
+void EnforceMoneyStop()
+  {
+   if(InpMaxLossPerTradeUSD <= 0.0)
+      return;
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+     {
+      if(!OrderSelect(i, SELECT_BY_POS, MODE_TRADES)) continue;
+      if(OrderSymbol() != Symbol()) continue;
+      int mg = OrderMagicNumber();
+      if(mg <= InpMagicNumber || mg > InpMagicNumber + 9) continue;
+      int t = OrderType();
+      if(t != OP_BUY && t != OP_SELL) continue;
+      double pl = OrderProfit() + OrderSwap() + OrderCommission();
+      if(pl > -InpMaxLossPerTradeUSD) continue;
+
+      double px  = (t == OP_BUY) ? NormalizeDouble(Bid, Digits) : NormalizeDouble(Ask, Digits);
+      double lot = OrderLots();
+      int    tk  = OrderTicket();
+      double cap = InpMaxLossPerTradeUSD;
+      if(OrderClose(tk, lot, px, InpSlippagePoints, (t == OP_BUY) ? clrOrangeRed : clrDeepSkyBlue))
+        {
+         if(!IsOptimization())
+            Print("Gold X9 money stop: closed #", tk, " P/L=", DoubleToString(pl, 2),
+                  " (cap -", DoubleToString(cap, 2), ")");
+        }
+     }
+  }
+
+//+------------------------------------------------------------------+
 //| Expert initialization function                                   |
 //+------------------------------------------------------------------+
 int OnInit()
@@ -291,6 +452,7 @@ int OnInit()
 
    LoadOrInitEquityState();
    InitSubStrategies();
+   ApplyAnalysisFilters();
    ResetRuntimeCache();
    SeedEquityHistory();
 
@@ -777,12 +939,17 @@ void OnTick()
      }
 
    ManageOpenPositions();
+   EnforceMoneyStop();
    CleanExpiredPendingOrders();
    if(InpCancelOppositePend)
       CancelOppositePendingOnFill();
 
+   bool hour_blocked = IsEntryHourBlocked();
+   if(hour_blocked)
+      CancelPendingsInBlockedHours();
+
    double spread_points = (Ask - Bid) / Point;
-   if(!m_user_paused && spread_points <= InpMaxSpreadPoints)
+   if(!m_user_paused && !hour_blocked && spread_points <= InpMaxSpreadPoints)
      {
       for(int i = 0; i < 9; i++)
         {
@@ -3666,6 +3833,22 @@ void GenerateBacktestHtmlReport(bool final_report)
    H += "<span class='mono' style='font-size:11px'>history orders <b>" + IntegerToString(m_rep_hist_total) + "</b> &nbsp;|&nbsp; EA closed trades used <b class='pos'>" + IntegerToString(n) + "</b> &nbsp;|&nbsp; excluded: other symbol <b>" + IntegerToString(m_rep_other_sym) + "</b>, other magic <b>" + IntegerToString(m_rep_bad_magic) + "</b>, cancelled pendings <b>" + IntegerToString(m_rep_pending) + "</b></span>";
    H += "<div style='margin-top:6px'><span class='mut' style='font-size:11px;letter-spacing:1.2px'>MAGICS&nbsp;&nbsp;</span>" + BuildMagicDiagnostics() + "</div></div>";
 
+   //--- Filters actually applied to this run (self-documenting report)
+   string f_dis = "none", f_hrs = "none", f_stop = "OFF";
+   for(int i = 1; i <= 9; i++)
+      if(CsvHasInt(InpDisableStrategies, i))
+         f_dis = f_dis + ((f_dis == "none") ? "" : ",") + "S" + IntegerToString(i);
+   if(StringLen(InpBlockHours) > 0 && m_blocked_count > 0) f_hrs = InpBlockHours;
+   if(InpMaxLossPerTradeUSD > 0.0) f_stop = "$" + DoubleToString(InpMaxLossPerTradeUSD, 2);
+   H += "<div class='card' style='margin-top:12px;padding:11px 14px'><span class='mut' style='font-size:11px;letter-spacing:1.2px'>ACTIVE FILTERS&nbsp;&nbsp;</span>";
+   H += "<span style='font-size:11.5px;font-family:Consolas,monospace'>disabled=" + f_dis +
+        "  |  blocked hours=" + f_hrs +
+        "  |  money stop=" + f_stop +
+        "  |  pending expiry=" + DoubleToString(InpPendingExpiryHours, 1) + "h" +
+        "  |  slippage=" + IntegerToString(InpSlippagePoints) + "pts";
+   H += "  |  " + FreqToString(InpTradeFrequency) + " profile";
+   H += "  |  lot=" + DoubleToString(InpFixedLotSize, 2) + " fixed</span></div>";
+
    //--- KPI cards
    H += "<div class='grid g6'>";
    H += "<div class='card kpi'><div class='lbl'>Net Profit</div><div class='v " + RepCls(total_net) + "'>" + RepSignedMoney(total_net) + "</div><div class='s'>" + DoubleToString(net_pct, 2) + "% of start balance</div></div>";
@@ -3733,6 +3916,205 @@ void GenerateBacktestHtmlReport(bool final_report)
         }
    H += RepSvgBars(lab_h, val_h, 1140, 22);
    H += "</div>";
+
+   //--- Per-strategy detail: PF, drawdown, worst trade
+   double s_net[9], s_gp[9], s_gl[9], s_worst[9], s_run[9], s_peak[9], s_dd[9];
+   int    s_cnt[9], s_win[9];
+   for(int i = 0; i < 9; i++)
+     {
+      s_net[i] = 0.0; s_gp[i] = 0.0; s_gl[i] = 0.0; s_worst[i] = 0.0;
+      s_run[i] = 0.0; s_peak[i] = 0.0; s_dd[i] = 0.0; s_cnt[i] = 0; s_win[i] = 0;
+     }
+   for(int k = 0; k < n; k++)
+     {
+      int id = order[k];
+      int si = magic[id] - InpMagicNumber - 1;
+      if(si < 0 || si > 8) continue;
+      double pv = net[id];
+      s_cnt[si]++;
+      s_net[si] += pv;
+      if(pv > 0.0)      { s_win[si]++; s_gp[si] += pv; }
+      else if(pv < 0.0) { s_gl[si] += MathAbs(pv); if(pv < s_worst[si]) s_worst[si] = pv; }
+      s_run[si] += pv;
+      if(s_run[si] > s_peak[si]) s_peak[si] = s_run[si];
+      double sdrop = s_peak[si] - s_run[si];
+      if(sdrop > s_dd[si]) s_dd[si] = sdrop;
+     }
+
+   double s_abs_max = 0.0;
+   for(int i = 0; i < 9; i++)
+      if(s_cnt[i] > 0 && MathAbs(s_net[i]) > s_abs_max) s_abs_max = MathAbs(s_net[i]);
+
+   H += "<div class='card' style='margin-top:14px'><h3>Per-Strategy Detail - PF, Drawdown, Worst Trade</h3>";
+   H += "<table><thead><tr><th>Strategy</th><th class='r'>Trades</th><th class='r'>Net</th><th class='r'>Win %</th><th class='r'>PF</th><th class='r'>Max DD</th><th class='r'>Worst trade</th><th style='width:20%'>Share of net</th></tr></thead><tbody>";
+   for(int pass = 0; pass < 9; pass++)
+     {
+      int bi = -1;
+      double bv = 0.0;
+      for(int i = 0; i < 9; i++)
+        {
+         if(s_cnt[i] <= 0) continue;
+         if(bi < 0 || s_net[i] > bv) { bi = i; bv = s_net[i]; }
+        }
+      if(bi < 0) break;
+      double swr  = (s_cnt[bi] > 0) ? (100.0 * (double)s_win[bi] / (double)s_cnt[bi]) : 0.0;
+      double spf  = (s_gl[bi] > 0.0) ? (s_gp[bi] / s_gl[bi]) : 0.0;
+      int    sbw  = (s_abs_max > 0.0) ? (int)MathRound((MathAbs(s_net[bi]) / s_abs_max) * 100.0) : 2;
+      if(sbw < 2) sbw = 2;
+      string sbc  = (s_net[bi] >= 0.0) ? "#00eba0" : "#ff2e5b";
+      H += "<tr><td><b>S" + IntegerToString(bi + 1) + "</b></td>";
+      H += "<td class='r'>" + IntegerToString(s_cnt[bi]) + "</td>";
+      H += "<td class='r " + RepCls(s_net[bi]) + "'>" + RepSignedMoney(s_net[bi]) + "</td>";
+      H += "<td class='r'>" + DoubleToString(swr, 1) + "%</td>";
+      H += "<td class='r'>" + ((s_gl[bi] > 0.0) ? DoubleToString(spf, 2) : "inf") + "</td>";
+      H += "<td class='r'>" + RepMoney(s_dd[bi]) + "</td>";
+      H += "<td class='r " + RepCls(s_worst[bi]) + "'>" + RepSignedMoney(s_worst[bi]) + "</td>";
+      H += "<td><div class='track'><div class='fill' style='width:" + IntegerToString(sbw) + "%;background:" + sbc + "'></div></div></td></tr>";
+      s_cnt[bi] = -1;
+     }
+   H += "</tbody></table>";
+   H += "<div class='sub' style='margin-top:8px'>Max DD is the largest peak-to-trough swing of that strategy's own cumulative P/L (closed trades only).</div>";
+   H += "</div>";
+
+   //--- Loss distribution
+   int    lb_cnt[6]; double lb_sum[6];
+   for(int i = 0; i < 6; i++) { lb_cnt[i] = 0; lb_sum[i] = 0.0; }
+   string lb_lab[6];
+   lb_lab[0] = "<= $5";
+   lb_lab[1] = "$5 - $10";
+   lb_lab[2] = "$10 - $25";
+   lb_lab[3] = "$25 - $50";
+   lb_lab[4] = "$50 - $100";
+   lb_lab[5] = "> $100";
+   int loss_total_n = 0;
+   for(int k = 0; k < n; k++)
+     {
+      int id = order[k];
+      if(net[id] >= 0.0) continue;
+      loss_total_n++;
+      double a = MathAbs(net[id]);
+      int b = 5;
+      if(a <= 5.0) b = 0;
+      else if(a <= 10.0) b = 1;
+      else if(a <= 25.0) b = 2;
+      else if(a <= 50.0) b = 3;
+      else if(a <= 100.0) b = 4;
+      lb_cnt[b]++; lb_sum[b] += net[id];
+     }
+
+   H += "<div class='grid g2b'>";
+   H += "<div class='card'><h3>Loss Distribution (bucket / count / total)</h3>";
+   string lab_lb[]; double val_lb[];
+   int lbc = 0;
+   for(int i = 0; i < 6; i++)
+     {
+      if(lb_cnt[i] <= 0) continue;
+      ArrayResize(lab_lb, lbc + 1); ArrayResize(val_lb, lbc + 1);
+      lab_lb[lbc] = lb_lab[i] + " x" + IntegerToString(lb_cnt[i]);
+      val_lb[lbc] = lb_sum[i];
+      lbc++;
+     }
+   if(lbc > 0)
+      H += RepSvgBars(lab_lb, val_lb, 520, 24);
+   else
+      H += "<div class='sub'>No losing trades.</div>";
+   H += "<table style='margin-top:10px'><thead><tr><th>Bucket</th><th class='r'>Trades</th><th class='r'>Total</th><th class='r'>Avg</th></tr></thead><tbody>";
+   for(int i = 0; i < 6; i++)
+     {
+      if(lb_cnt[i] <= 0) continue;
+      H += "<tr><td>" + lb_lab[i] + "</td><td class='r'>" + IntegerToString(lb_cnt[i]) + "</td>";
+      H += "<td class='r neg'>" + RepSignedMoney(lb_sum[i]) + "</td>";
+      H += "<td class='r neg'>" + RepSignedMoney(lb_sum[i] / (double)lb_cnt[i]) + "</td></tr>";
+     }
+   H += "</tbody></table></div>";
+
+   //--- Exposure / concurrency
+   int      max_conc = 0; datetime max_conc_t = 0;
+   double   conc_sum = 0.0;
+   if(n <= 4000)
+     {
+      for(int a = 0; a < n; a++)
+        {
+         int ia = order[a];
+         if(ot[ia] <= 0 || ct[ia] <= 0) continue;
+         int ccount = 0;
+         for(int b2 = 0; b2 < n; b2++)
+           {
+            int ib = order[b2];
+            if(ot[ib] <= 0 || ct[ib] <= 0) continue;
+            if(ot[ib] < ct[ia] && ct[ib] > ot[ia]) ccount++;
+           }
+         if(ccount > max_conc) { max_conc = ccount; max_conc_t = ct[ia]; }
+        }
+     }
+   datetime first_open = 0, last_close = 0;
+   for(int k = 0; k < n; k++)
+     {
+      int id = order[k];
+      if(ot[id] > 0 && (first_open == 0 || ot[id] < first_open)) first_open = ot[id];
+      if(ct[id] > last_close) last_close = ct[id];
+      conc_sum += dur[id];
+     }
+   double span_min = (first_open > 0 && last_close > first_open) ? (double)(last_close - first_open) / 60.0 : 0.0;
+   double avg_conc = (span_min > 0.0) ? conc_sum / span_min : 0.0;
+
+   int day_keys[]; int day_cnt[]; int dcount = 0;
+   for(int k = 0; k < n; k++)
+     {
+      int id  = order[k];
+      int dk  = (int)(ct[id] / 86400);
+      int fnd = -1;
+      for(int d = 0; d < dcount; d++) { if(day_keys[d] == dk) { fnd = d; break; } }
+      if(fnd < 0)
+        {
+         ArrayResize(day_keys, dcount + 1); ArrayResize(day_cnt, dcount + 1);
+         day_keys[dcount] = dk; day_cnt[dcount] = 0; fnd = dcount; dcount++;
+        }
+      day_cnt[fnd]++;
+     }
+   int max_day_trades = 0;
+   for(int d = 0; d < dcount; d++) if(day_cnt[d] > max_day_trades) max_day_trades = day_cnt[d];
+
+   H += "<div class='card'><h3>Exposure &amp; Concentration</h3>";
+   H += "<table><tbody>";
+   H += "<tr><td class='mut'>Max simultaneous positions</td><td class='r'><b>" + IntegerToString(max_conc) + "</b>" + ((max_conc_t > 0) ? "  <span class='mut'>at " + TimeToString(max_conc_t, TIME_DATE|TIME_MINUTES) + "</span>" : "") + "</td></tr>";
+   H += "<tr><td class='mut'>Average simultaneous positions</td><td class='r'>" + DoubleToString(avg_conc, 2) + "</td></tr>";
+   H += "<tr><td class='mut'>Trades per calendar day (avg)</td><td class='r'>" + DoubleToString((dcount > 0) ? (double)n / (double)dcount : 0.0, 2) + "</td></tr>";
+   H += "<tr><td class='mut'>Max trades closed in one day</td><td class='r'>" + IntegerToString(max_day_trades) + "</td></tr>";
+   H += "<tr><td class='mut'>Losing trades</td><td class='r'>" + IntegerToString(loss_total_n) + "</td></tr>";
+   H += "<tr><td class='mut'>Worst single trade</td><td class='r neg'>" + RepSignedMoney(worst_trade) + "</td></tr>";
+   H += "<tr><td class='mut'>Worst trade as % of start balance</td><td class='r neg'>" + DoubleToString((start_bal > 0.0) ? MathAbs(worst_trade) / start_bal * 100.0 : 0.0, 1) + "%</td></tr>";
+   H += "</tbody></table></div></div>";
+
+   //--- Top 10 worst trades
+   H += "<div class='card' style='margin-top:14px'><h3>Top 10 Worst Trades</h3>";
+   H += "<table><thead><tr><th>#</th><th>Close time</th><th>Dir</th><th class='r'>Lots</th><th class='r'>Net</th><th class='r'>Held</th><th class='r'>Strategy</th></tr></thead><tbody>";
+   bool pick_used[]; ArrayResize(pick_used, n);
+   for(int i = 0; i < n; i++) pick_used[i] = false;
+   for(int wsel = 0; wsel < 10 && wsel < n; wsel++)
+     {
+      int    bpos = -1;
+      double bval = 0.0;
+      for(int k = 0; k < n; k++)
+        {
+         if(pick_used[k]) continue;
+         if(net[order[k]] > 0.0) continue;
+         if(bpos < 0 || net[order[k]] < bval) { bpos = k; bval = net[order[k]]; }
+        }
+      if(bpos < 0) break;
+      pick_used[bpos] = true;
+      int id = order[bpos];
+      string dir = (typ[id] == OP_BUY) ? "BUY" : "SELL";
+      string dc  = (typ[id] == OP_BUY) ? "#38bdf8" : "#ff5f82";
+      H += "<tr><td class='mut'>" + IntegerToString(bpos + 1) + "</td>";
+      H += "<td>" + TimeToString(ct[id], TIME_DATE|TIME_MINUTES) + "</td>";
+      H += "<td style='color:" + dc + ";font-weight:700'>" + dir + "</td>";
+      H += "<td class='r'>" + DoubleToString(lots[id], 2) + "</td>";
+      H += "<td class='r neg'>" + RepSignedMoney(net[id]) + "</td>";
+      H += "<td class='r mut'>" + RepDur(dur[id]) + "</td>";
+      H += "<td class='r mut'>S" + IntegerToString(magic[id] - InpMagicNumber) + "</td></tr>";
+     }
+   H += "</tbody></table></div>";
 
    //--- Monthly heat table + 5-day table
    H += "<div class='grid g2b'>";
@@ -3812,6 +4194,74 @@ void GenerateBacktestHtmlReport(bool final_report)
    H += "</tbody></table>";
    H += "</div></div>";
 
+   //--- What-if scenarios
+   double wi_base = 0.0, wi_strat = 0.0, wi_hour = 0.0, wi_both = 0.0;
+   int    wi_c_base = 0, wi_c_strat = 0, wi_c_hour = 0, wi_c_both = 0;
+   double top_w[5];
+   for(int i = 0; i < 5; i++) top_w[i] = 0.0;
+   for(int k = 0; k < n; k++)
+     {
+      int id = order[k];
+      double pv = net[id];
+      int si = magic[id] - InpMagicNumber - 1;
+      int hr = TimeHour(ct[id]);
+      bool drop_s = (si == 1 || si == 2 || si == 8);   // S2, S3, S9
+      bool drop_h = CsvHasInt(InpBlockHours, hr);
+      wi_base += pv;  wi_c_base++;
+      if(!drop_s) { wi_strat += pv; wi_c_strat++; }
+      if(!drop_h) { wi_hour  += pv; wi_c_hour++; }
+      if(!drop_s && !drop_h) { wi_both += pv; wi_c_both++; }
+      if(pv > top_w[4])
+        {
+         top_w[4] = pv;
+         for(int q = 4; q > 0; q--)
+           {
+            if(top_w[q] > top_w[q - 1])
+              {
+               double tmp = top_w[q]; top_w[q] = top_w[q - 1]; top_w[q - 1] = tmp;
+              }
+           }
+        }
+     }
+   double best1 = top_w[0];
+   double best5 = top_w[0] + top_w[1] + top_w[2] + top_w[3] + top_w[4];
+
+   H += "<div class='grid g2b'>";
+   H += "<div class='card'><h3>What-If Scenarios (closed trades only)</h3>";
+   H += "<table><thead><tr><th>Scenario</th><th class='r'>Trades</th><th class='r'>Net</th><th class='r'>vs base</th></tr></thead><tbody>";
+   H += "<tr><td>Base run</td><td class='r'>" + IntegerToString(wi_c_base) + "</td><td class='r " + RepCls(wi_base) + "'>" + RepSignedMoney(wi_base) + "</td><td class='r mut'>-</td></tr>";
+   H += "<tr><td>Without S2 + S3 + S9</td><td class='r'>" + IntegerToString(wi_c_strat) + "</td><td class='r " + RepCls(wi_strat) + "'>" + RepSignedMoney(wi_strat) + "</td><td class='r " + RepCls(wi_strat - wi_base) + "'>" + RepSignedMoney(wi_strat - wi_base) + "</td></tr>";
+   H += "<tr><td>Without hours " + InpBlockHours + "</td><td class='r'>" + IntegerToString(wi_c_hour) + "</td><td class='r " + RepCls(wi_hour) + "'>" + RepSignedMoney(wi_hour) + "</td><td class='r " + RepCls(wi_hour - wi_base) + "'>" + RepSignedMoney(wi_hour - wi_base) + "</td></tr>";
+   H += "<tr><td>Both filters</td><td class='r'>" + IntegerToString(wi_c_both) + "</td><td class='r " + RepCls(wi_both) + "'>" + RepSignedMoney(wi_both) + "</td><td class='r " + RepCls(wi_both - wi_base) + "'>" + RepSignedMoney(wi_both - wi_base) + "</td></tr>";
+   H += "<tr><td>Without best trade</td><td class='r'>" + IntegerToString((wi_c_base > 1) ? wi_c_base - 1 : 0) + "</td><td class='r " + RepCls(wi_base - best1) + "'>" + RepSignedMoney(wi_base - best1) + "</td><td class='r " + RepCls(-best1) + "'>" + RepSignedMoney(-best1) + "</td></tr>";
+   H += "<tr><td>Without best 5 trades</td><td class='r'>" + IntegerToString((wi_c_base > 5) ? wi_c_base - 5 : 0) + "</td><td class='r " + RepCls(wi_base - best5) + "'>" + RepSignedMoney(wi_base - best5) + "</td><td class='r " + RepCls(-best5) + "'>" + RepSignedMoney(-best5) + "</td></tr>";
+   H += "</tbody></table>";
+   H += "<div class='sub' style='margin-top:8px'>What-if applies the filter to the trades that already ran (no re-entry effects). Values come from input block 6.</div>";
+   H += "</div>";
+
+   //--- Slippage / spread stress
+   double tv = MarketInfo(Symbol(), MODE_TICKVALUE);
+   double ts = MarketInfo(Symbol(), MODE_TICKSIZE);
+   double per_unit = (ts > 0.0) ? tv / ts : 0.0;
+   H += "<div class='card'><h3>Slippage Stress Test</h3>";
+   H += "<table><thead><tr><th>Extra slippage</th><th class='r'>Cost</th><th class='r'>Net after</th><th class='r'>% of net kept</th></tr></thead><tbody>";
+   int lv[]; int lvn = ParseCsvInts(InpHtmlStressPoints, lv);
+   for(int r2 = 0; r2 < lvn; r2++)
+     {
+      double scost = 0.0;
+      for(int k = 0; k < n; k++)
+         scost += lots[order[k]] * per_unit * (double)lv[r2] * Point;
+      double safter = total_net - scost;
+      double skept  = (MathAbs(total_net) > 0.0) ? (safter / total_net) * 100.0 : 0.0;
+      H += "<tr><td>" + IntegerToString(lv[r2]) + " points / trade</td><td class='r neg'>-" + RepMoney(scost) + "</td>";
+      H += "<td class='r " + RepCls(safter) + "'>" + RepSignedMoney(safter) + "</td>";
+      H += "<td class='r'>" + DoubleToString(skept, 1) + "%</td></tr>";
+     }
+   H += "<tr><td>No extra slippage (as tested)</td><td class='r'>$0.00</td><td class='r " + RepCls(total_net) + "'>" + RepSignedMoney(total_net) + "</td><td class='r'>100.0%</td></tr>";
+   H += "</tbody></table>";
+   H += "<div class='sub' style='margin-top:8px'>Cost = lots x contract value x points on every closed trade. On XAUUSDr 0.01 lot, 25 points = $0.25 per trade.</div>";
+   H += "</div></div>";
+
    //--- Trade list (newest first, capped)
    int cap = 300;
    int rows_shown = 0;
@@ -3839,13 +4289,37 @@ void GenerateBacktestHtmlReport(bool final_report)
    H += "</div>";
 
    //--- Footer
-   H += "<div class='foot'>Generated " + TimeToString(TimeLocal(), TIME_DATE|TIME_SECONDS) + " by Gold X9 EA v5.13 (MQL4 native, offline report).<br>";
+   H += "<div class='foot'>Generated " + TimeToString(TimeLocal(), TIME_DATE|TIME_SECONDS) + " by Gold X9 EA v5.18 (MQL4 native, offline report).<br>";
    H += "Start balance is an estimate (current balance minus total EA net profit) so deposits/withdrawals made during the run are not represented.<br>";
    H += "All figures are net of commission and swap, closed EA trades only (symbol " + Symbol() + ", magic " + IntegerToString(InpMagicNumber + 1) + ".." + IntegerToString(InpMagicNumber + 9) + ").</div>";
    H += "</div></body></html>";
 
    //--- 9) File name + write (MQL4\Files AND Common\Files)
    RepWriteFile(ReportBaseName(), H, final_report);
+
+   //--- 9b) Full CSV export of every closed trade
+   if(InpHtmlCsvExport && final_report)
+     {
+      string csv = "ticket;open_time;close_time;direction;lots;strategy;magic;duration_min;net\r\n";
+      for(int k = 0; k < n; k++)
+        {
+         int id = order[k];
+         csv = csv + IntegerToString(m_rep_ticket[id]) + ";" +
+               TimeToString(ot[id], TIME_DATE|TIME_SECONDS) + ";" +
+               TimeToString(ct[id], TIME_DATE|TIME_SECONDS) + ";" +
+               ((typ[id] == OP_BUY) ? "BUY" : "SELL") + ";" +
+               DoubleToString(lots[id], 2) + ";" +
+               "S" + IntegerToString(magic[id] - InpMagicNumber) + ";" +
+               IntegerToString(magic[id]) + ";" +
+               IntegerToString((int)MathRound(dur[id])) + ";" +
+               DoubleToString(net[id], 2) + "\r\n";
+        }
+      bool csv_local  = RepWriteTo(ReportBaseName() + "_trades.csv", csv, false);
+      bool csv_common = RepWriteTo(ReportBaseName() + "_trades.csv", csv, true);
+      if(!IsOptimization())
+         Print("Gold X9 trade CSV: ", IntegerToString(n), " rows -> local=",
+               (csv_local ? "OK" : "FAIL"), " common=", (csv_common ? "OK" : "FAIL"));
+     }
    if(final_report)
       Print("Gold X9 report data: history=", m_rep_hist_total, " EA trades=", n,
             " other-symbol=", m_rep_other_sym, " other-magic=", m_rep_bad_magic,
