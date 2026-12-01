@@ -386,7 +386,8 @@ void CancelPendingsInBlockedHours()
       if(mg <= InpMagicNumber || mg > InpMagicNumber + 9) continue;
       int t = OrderType();
       if(t == OP_BUY || t == OP_SELL) continue;
-      OrderDelete(OrderTicket());
+      bool del_ok = OrderDelete(OrderTicket());
+      if(!del_ok) { /* pending already filled or gone - nothing to do */ }
      }
   }
 
@@ -3918,8 +3919,8 @@ void GenerateBacktestHtmlReport(bool final_report)
    H += "</div>";
 
    //--- Per-strategy detail: PF, drawdown, worst trade
-   double s_net[9], s_gp[9], s_gl[9], s_worst[9], s_run[9], s_peak[9], s_dd[9];
-   int    s_cnt[9], s_win[9];
+   static double s_net[9], s_gp[9], s_gl[9], s_worst[9], s_run[9], s_peak[9], s_dd[9];
+   static int    s_cnt[9], s_win[9];
    for(int i = 0; i < 9; i++)
      {
       s_net[i] = 0.0; s_gp[i] = 0.0; s_gl[i] = 0.0; s_worst[i] = 0.0;
@@ -3977,9 +3978,9 @@ void GenerateBacktestHtmlReport(bool final_report)
    H += "</div>";
 
    //--- Loss distribution
-   int    lb_cnt[6]; double lb_sum[6];
+   static int    lb_cnt[6]; static double lb_sum[6];
    for(int i = 0; i < 6; i++) { lb_cnt[i] = 0; lb_sum[i] = 0.0; }
-   string lb_lab[6];
+   static string lb_lab[6];
    lb_lab[0] = "<= $5";
    lb_lab[1] = "$5 - $10";
    lb_lab[2] = "$10 - $25";
@@ -4197,7 +4198,7 @@ void GenerateBacktestHtmlReport(bool final_report)
    //--- What-if scenarios
    double wi_base = 0.0, wi_strat = 0.0, wi_hour = 0.0, wi_both = 0.0;
    int    wi_c_base = 0, wi_c_strat = 0, wi_c_hour = 0, wi_c_both = 0;
-   double top_w[5];
+   static double top_w[5];
    for(int i = 0; i < 5; i++) top_w[i] = 0.0;
    for(int k = 0; k < n; k++)
      {
@@ -4304,7 +4305,7 @@ void GenerateBacktestHtmlReport(bool final_report)
       for(int k = 0; k < n; k++)
         {
          int id = order[k];
-         csv = csv + IntegerToString(m_rep_ticket[id]) + ";" +
+         csv = csv + IntegerToString(m_rep_tickets[id]) + ";" +
                TimeToString(ot[id], TIME_DATE|TIME_SECONDS) + ";" +
                TimeToString(ct[id], TIME_DATE|TIME_SECONDS) + ";" +
                ((typ[id] == OP_BUY) ? "BUY" : "SELL") + ";" +
