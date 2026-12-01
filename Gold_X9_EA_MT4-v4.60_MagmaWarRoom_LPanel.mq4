@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.18"
+#property version   "5.19"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "v5.18: strategy/hour filters, per-trade money stop, deeper analytics + full CSV trade export."
+#property description "BUILD 5.19 - filters + full analytics + CSV (compile-clean)"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -428,6 +428,9 @@ void EnforceMoneyStop()
 int OnInit()
   {
    MathSrand((uint)(GetTickCount() + AccountNumber() + InpMagicNumber));
+
+   if(!IsOptimization())
+      Print("=== Gold X9 EA BUILD 5.19 loaded (compile-clean, filters + CSV export) ===");
 
    if(InpApplyChartTheme)
       ApplySlateChartTheme();
@@ -3919,8 +3922,14 @@ void GenerateBacktestHtmlReport(bool final_report)
    H += "</div>";
 
    //--- Per-strategy detail: PF, drawdown, worst trade
-   static double s_net[9], s_gp[9], s_gl[9], s_worst[9], s_run[9], s_peak[9], s_dd[9];
-   static int    s_cnt[9], s_win[9];
+   double s_net[], s_gp[], s_gl[], s_worst[], s_run[], s_peak[], s_dd[];
+   int    s_cnt[], s_win[];
+   ArrayResize(s_net, 9);   ArrayResize(s_gp, 9);    ArrayResize(s_gl, 9);
+   ArrayResize(s_worst, 9); ArrayResize(s_run, 9);   ArrayResize(s_peak, 9);
+   ArrayResize(s_dd, 9);    ArrayResize(s_cnt, 9);   ArrayResize(s_win, 9);
+   ArrayInitialize(s_net, 0.0);   ArrayInitialize(s_gp, 0.0);    ArrayInitialize(s_gl, 0.0);
+   ArrayInitialize(s_worst, 0.0); ArrayInitialize(s_run, 0.0);   ArrayInitialize(s_peak, 0.0);
+   ArrayInitialize(s_dd, 0.0);    ArrayInitialize(s_cnt, 0);     ArrayInitialize(s_win, 0);
    for(int i = 0; i < 9; i++)
      {
       s_net[i] = 0.0; s_gp[i] = 0.0; s_gl[i] = 0.0; s_worst[i] = 0.0;
@@ -3978,9 +3987,10 @@ void GenerateBacktestHtmlReport(bool final_report)
    H += "</div>";
 
    //--- Loss distribution
-   static int    lb_cnt[6]; static double lb_sum[6];
-   for(int i = 0; i < 6; i++) { lb_cnt[i] = 0; lb_sum[i] = 0.0; }
-   static string lb_lab[6];
+   int    lb_cnt[]; double lb_sum[]; string lb_lab[];
+   ArrayResize(lb_cnt, 6); ArrayResize(lb_sum, 6); ArrayResize(lb_lab, 6);
+   ArrayInitialize(lb_cnt, 0);   ArrayInitialize(lb_sum, 0.0);
+   for(int i = 0; i < 6; i++) { lb_cnt[i] = 0; lb_sum[i] = 0.0; lb_lab[i] = ""; }
    lb_lab[0] = "<= $5";
    lb_lab[1] = "$5 - $10";
    lb_lab[2] = "$10 - $25";
@@ -4198,7 +4208,9 @@ void GenerateBacktestHtmlReport(bool final_report)
    //--- What-if scenarios
    double wi_base = 0.0, wi_strat = 0.0, wi_hour = 0.0, wi_both = 0.0;
    int    wi_c_base = 0, wi_c_strat = 0, wi_c_hour = 0, wi_c_both = 0;
-   static double top_w[5];
+   double top_w[];
+   ArrayResize(top_w, 5);
+   ArrayInitialize(top_w, 0.0);
    for(int i = 0; i < 5; i++) top_w[i] = 0.0;
    for(int k = 0; k < n; k++)
      {
@@ -4290,7 +4302,7 @@ void GenerateBacktestHtmlReport(bool final_report)
    H += "</div>";
 
    //--- Footer
-   H += "<div class='foot'>Generated " + TimeToString(TimeLocal(), TIME_DATE|TIME_SECONDS) + " by Gold X9 EA v5.18 (MQL4 native, offline report).<br>";
+   H += "<div class='foot'>Generated " + TimeToString(TimeLocal(), TIME_DATE|TIME_SECONDS) + " by Gold X9 EA build 5.19 (MQL4 native, offline report).<br>";
    H += "Start balance is an estimate (current balance minus total EA net profit) so deposits/withdrawals made during the run are not represented.<br>";
    H += "All figures are net of commission and swap, closed EA trades only (symbol " + Symbol() + ", magic " + IntegerToString(InpMagicNumber + 1) + ".." + IntegerToString(InpMagicNumber + 9) + ").</div>";
    H += "</div></body></html>";
