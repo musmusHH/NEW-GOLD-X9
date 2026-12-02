@@ -223,15 +223,17 @@ def make_hud(halted=False):
     c.save(os.path.join(OUT, name))
     return c
 
-def make_hud_min():
+def make_hud_min(halted=False):
     W, H = HUD_W, 34
+    acc = RED if halted else CYAN
     c = Image.new("RGB", (W, H), CHART_BG)
-    glow(c, (2, 2, W - 2, H - 2), 12, CYAN, 110, 6)
-    rrect(c, (1, 1, W - 1, H - 1), 12, SURF_TOP, SURF_BOT, border=CYAN, bw=2)
+    glow(c, (2, 2, W - 2, H - 2), 12, acc, 110, 6)
+    rrect(c, (1, 1, W - 1, H - 1), 12, SURF_TOP if not halted else (26, 14, 20),
+          SURF_BOT if not halted else (18, 10, 15), border=acc, bw=2)
     lw = paste_logo_h(c, 17, (12, 9))
     d = ImageDraw.Draw(c, "RGBA")
     dtext(d, (16 + (lw + 7 if lw else 0), 10), "GOLD X9", F(SANS_B, 12), GOLD, tracking=0.8)
-    c.save(os.path.join(OUT, "hud_min.png"))
+    c.save(os.path.join(OUT, "hud_halt_min.png" if halted else "hud_min.png"))
     return c
 
 # ---- Profit Analyser panel ----------------------------------------------
@@ -375,6 +377,11 @@ def build_buttons():
             img = make_button(cap, col, st, 87)
             p = os.path.join(OUT, f"btn_{slug(cap)}_{st}.png")
             img.save(p); made.append(p)
+    # minimized HUD reset button (110x20)
+    for st in "nhp":
+        img = make_button("RESET HALT", VIOLET, st, 110, h=20, r=9)
+        p = os.path.join(OUT, f"btn_reset_halt_{st}.png")
+        img.save(p); made.append(p)
     for cap, col, nm in WIDE_BUTTONS:
         for st in "nhp":
             img = make_button(cap, col, st, 179, h=BTN_H, r=10)
@@ -405,8 +412,8 @@ def draw_sample_hud_values(c):
     d.text((214, 70), "HWM PEAK $2,151.02", font=small, fill=MUTED)
     d.text((19, 124), "+0.17% | 2/3 POS", font=small, fill=MUTED)
     d.text((214, 124), "14W / 5L (74%)", font=small, fill=MUTED)
-    d.text((32, 148), "SPREAD 22/30", font=small, fill=MUTED)
-    d.text((136, 148), "|  OCO:ON  |  CD:5m  |  EXP:4h", font=small, fill=MUTED)
+    d.text((30, 148), "SPREAD 22/30", font=small, fill=MUTED)
+    d.text((134, 148), "|  OCO:ON  |  CD:5m  |  EXP:4h", font=small, fill=MUTED)
     # risk meters
     for i, (lab, rem, col) in enumerate((("DAILY DD   1.24% / 10.00%", "$188.40", GREEN),
                                               ("HWM DD     3.10% / 50.00%", "$1,940.20", BLUE))):
@@ -417,6 +424,7 @@ def draw_sample_hud_values(c):
         rrect(c, (18, y + 15, 382 - 18, y + 22), 3, (24, 32, 48), (18, 24, 36), gloss=False)
         fw = int((382 - 36 - 2) * (0.124 if i == 0 else 0.062))
         rrect(c, (19, y + 16, 19 + max(3, fw), y + 21), 2, col, col, gloss=False)
+    d.text((168, 263), "9/9 ACTIVE", font=F(SANS_B, 8), fill=CYAN)
     # strategy grid 3x3 (18,282 cell 118x50 gap 6)
     for i in range(9):
         cx = 18 + (i % 3) * (118 + 6)
@@ -434,7 +442,7 @@ def draw_sample_hud_values(c):
     d.text((18, 569), "MAGIC: 909090  |  LOT 0.01  |  HIGH profile", font=small, fill=MUTED)
     tw = d.textlength("RISK GUARD ARMED", font=F(MONO_B, 9))
     d.text((382 - tw - 18, 569), "RISK GUARD ARMED", font=F(MONO_B, 9), fill=GREEN)
-    d.text((166, 11), "\u25cf LIVE", font=F(SANS_B, 10), fill=GREEN)
+    d.text((176, 11), "\u25cf LIVE", font=F(SANS_B, 10), fill=GREEN)
     d.text((300, 13), "14:32:08", font=F(MONO, 9), fill=MUTED)
 
 def draw_sample_pa_values(c, analytics=True):
@@ -496,17 +504,19 @@ def draw_sample_eq(bg, ex, ey):
     d.text((cx + 110, cy + 4), "HWM", font=F(MONO, 9), fill=(247, 166, 0))
     tw = d.textlength("+974.42% | PF 1.31", font=F(MONO_B, 9))
     d.text((cx + cw - 8 - tw, cy + 4), "+974.42% | PF 1.31", font=F(MONO_B, 9), fill=(34, 197, 94))
-    # stats row (10,210..240)
-    stats = [("START $200.00", TXT), ("NOW $2,148.83", GREEN), ("PEAK $2,151.02", AMBER),
-             ("MAX DD 22.0%", RED), ("TRADES 1875", TXT)]
-    x = ex + 20
-    for txt, col in stats:
-        d.text((x, ey + 216), txt, font=F(MONO, 9), fill=col)
-        x += int(d.textlength(txt, font=F(MONO, 9))) + 16
+    # stats card (EA: ex+12, ey+210, 462x30 - 4 columns)
+    cols = [("NET GAIN", "+$1,948.83", GREEN), ("ROI", "+974.42%", GREEN),
+            ("MAX DD", "22.03%", RED), ("WIN RATE", "76.3%", CYAN)]
+    for i, (lab, val, col) in enumerate(cols):
+        x = ex + 20 + i * 115
+        d.text((x, ey + 213), lab, font=F(SANS_B, 7), fill=MUTED)
+        d.text((x, ey + 224), val, font=F(MONO_B, 9), fill=col)
+        if i:
+            d.line([(ex + 12 + i * 115, ey + 215), (ex + 12 + i * 115, ey + 235)], fill=BORDER)
 
 # ----------------------------------------------------------------- main
 def main():
-    make_hud(False); make_hud(True); make_hud_min()
+    make_hud(False); make_hud(True); make_hud_min(False); make_hud_min(True)
     make_pa(True); make_pa(False); make_pa_min()
     make_eq(); make_eq_min()
     made = build_buttons()

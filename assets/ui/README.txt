@@ -12,6 +12,7 @@ FILES
                                section titles, KPI labels baked in)
   hud_halt.png       402x600   same, red border when the risk guard halts
   hud_min.png        402x34    minimized left panel
+  hud_halt_min.png   402x34    minimized + halted (red)
   pa.png             566x370   Profit Analyser panel incl. period analytics block
   pa_short.png       566x250   Profit Analyser without the analytics block
   pa_min.png         566x34    minimized Profit Analyser
@@ -20,6 +21,8 @@ FILES
   btn_<name>_n.png   normal button state
   btn_<name>_h.png   hover state  (brighter + white rim)
   btn_<name>_p.png   pressed state (darker + inset shadow)
+  btn_reset_halt_*   110x20  (minimized HUD), btn_reset_halt_resume_* / 
+                     btn_reset_halt_trade_again_*  179x22 (full HUD)
   pill_all|today|hwm_*.png      equity filter pills (42/44/48 px wide)
 
   Every image is OPAQUE and baked against the EA chart colour #131722 or the

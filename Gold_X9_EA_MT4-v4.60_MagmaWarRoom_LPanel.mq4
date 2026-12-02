@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.21"
+#property version   "5.22"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.21 - PA period analytics + candle countdown"
+#property description "BUILD 5.22 - 3D image skin (bitmap panels + 3-state buttons)"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -126,6 +126,10 @@ extern int              InpEqPanelMarginY      = 0;              // Equity Panel
 extern int              InpPaPanelY            = 0;              // Profit Analyser Top Y Position (Pixels)
 extern bool             InpPaShowPeriodStats   = true;           // Profit Analyser: Day/Week/Month/Total Analytics Block
 extern bool             InpShowCandleCountdown = true;           // Candle Countdown Box (Solid Raised, Follows Current Candle)
+extern string           InpHeader0b            = "--- Image Skin (3D Bitmap UI) ---";
+extern bool             InpUseImageSkin        = false;          // Use Image Skin (copy assets to MQL4\Images\GoldX9 first)
+extern string           InpSkinFolder          = "GoldX9\\";      // Skin Folder inside MQL4\Images
+extern bool             InpSkinButtonHover     = true;           // Highlight Buttons on Mouse Hover
 extern color            InpCountdownBgColor    = C'20,24,36';    // Countdown Box Background
 extern color            InpCountdownTextColor  = C'0,230,200';   // Countdown Box Accent / Digits Color
 
@@ -194,9 +198,12 @@ extern double           InpMaxLossPerTradeUSD  = 14.0;           // Hard money s
 #define PA_PANEL_W       566
 #define PA_ROWS_SHOWN    5
 #define PA_AN_BLOCK_H    108
+#define PA_SHORT_H       (PA_ROWS_SHOWN * 24 + 130)
+#define PA_FULL_H        (PA_SHORT_H + PA_AN_BLOCK_H + 12)
 #define PA_PERIODS       4
 
 #define CD_PREFIX        "GoldX9_CD_"
+#define SKIN_BTN_MAX     40
 
 //--- Global Variables
 SubStrategyConfig m_strategies[9];
@@ -236,6 +243,21 @@ int               m_rep_hist_total      = 0;
 uint              m_rep_snap_ms         = 0;
 double            m_comp_base            = 0.0;   // Compound ladder: base balance of the current ladder
 int               m_comp_level           = 0;     // Compound ladder: current step (0 = base lot)
+
+//--- Image skin registry (bitmap buttons + hover / pressed states)
+string            m_sk_btn_name[SKIN_BTN_MAX];
+string            m_sk_btn_slug[SKIN_BTN_MAX];
+int               m_sk_btn_x[SKIN_BTN_MAX];
+int               m_sk_btn_y[SKIN_BTN_MAX];
+int               m_sk_btn_w[SKIN_BTN_MAX];
+int               m_sk_btn_h[SKIN_BTN_MAX];
+int               m_sk_btn_n            = 0;
+int               m_sk_hover            = -1;
+string            m_sk_last_click       = "";
+uint              m_sk_last_click_ms    = 0;
+string            m_sk_press            = "";
+uint              m_sk_press_ms         = 0;
+bool              m_sk_clean            = false;
 bool              m_pa_minimized         = false;
 double            m_pa_total_lots        = 0.0;
 double            m_pa_total_profit      = 0.0;
@@ -521,7 +543,14 @@ int OnInit()
    if(!IsTesting() && !IsOptimization())
       EventSetTimer(1);   // 1-second tick for the candle countdown box
 
-   Print("Gold X9 EA MT4 v5.21 (Compound Ladder + Period Analytics + Candle Countdown) Initialized.");
+   ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, true);
+   if(InpUseImageSkin)
+      Print("Gold X9 image skin ON -> ", InpSkinFolder,
+            "  (files must sit in <data>\\MQL4\\Images\\", InpSkinFolder, ")");
+   else
+      Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
+
+   Print("Gold X9 EA MT4 v5.22 (Image Skin + Compound Ladder + Period Analytics + Candle Countdown) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -551,6 +580,7 @@ void OnDeinit(const int reason)
 //+------------------------------------------------------------------+
 void OnTimer()
   {
+   SkinPressTick();
    if(!InpShowCandleCountdown)
       return;
    RenderCandleCountdown();
@@ -601,6 +631,28 @@ void ApplySlateChartTheme()
 //+------------------------------------------------------------------+
 void OnChartEvent(const int id, const long &lparam, const double &dparam, const string &sparam)
   {
+   //--- Image skin: hover highlight
+   if(id == CHARTEVENT_MOUSE_MOVE)
+     {
+      SkinMouseMove((int)lparam, (int)dparam);
+      return;
+     }
+
+   //--- Image skin: bitmap buttons answer plain chart clicks too
+   if(id == CHARTEVENT_CLICK && InpUseImageSkin)
+     {
+      int hx = (int)lparam, hy = (int)dparam;
+      int hit = SkinHitTest(hx, hy);
+      if(hit >= 0)
+        {
+         long   lp = 0;
+         double dp = 0.0;
+         string sp = m_sk_btn_name[hit];
+         OnChartEvent(CHARTEVENT_OBJECT_CLICK, lp, dp, sp);
+        }
+      return;
+     }
+
    //--- Reposition Right-Side Panels cleanly on chart resize
    if(id == CHARTEVENT_CHART_CHANGE)
      {
@@ -623,6 +675,16 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
 
    if(id != CHARTEVENT_OBJECT_CLICK)
       return;
+
+   if(InpUseImageSkin)
+     {
+      //--- a bitmap click may arrive twice (OBJECT_CLICK + CLICK): run it once
+      if(m_sk_last_click == sparam && GetTickCount() - m_sk_last_click_ms < 300)
+         return;
+      m_sk_last_click    = sparam;
+      m_sk_last_click_ms = GetTickCount();
+      SkinPressStart(sparam);
+     }
 
    //--- Left Command HUD Buttons
    if(sparam == GUI_PREFIX + "BtnMin")
@@ -1004,6 +1066,7 @@ void OnTick()
       return;
      }
 
+   SkinPressTick();
    UpdateCompoundLadder();
    ManageOpenPositions();
    EnforceMoneyStop();
@@ -1983,6 +2046,183 @@ void DrawSwingHLine(string name, double price, color clr, string tooltip)
 //+------------------------------------------------------------------+
 //| Left Command HUD — TradingView Slate Pro (Mockup #2, MQL4 Only)  |
 //+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
+//| IMAGE SKIN ENGINE  (BUILD 5.22)                                  |
+//| Bitmap panels + 3-state buttons, loaded from MQL4\Images\<folder> |
+//| Only the changing numbers stay as MQL4 text.                     |
+//+------------------------------------------------------------------+
+bool SkinOn()
+  {
+   return InpUseImageSkin;
+  }
+
+string SkinPath(string file)
+  {
+   return InpSkinFolder + file;
+  }
+
+//--- one-time wipe of the vector HUD so bitmaps are built clean
+void SkinCleanOnce()
+  {
+   if(m_sk_clean)
+      return;
+   ObjectsDeleteAll(0, GUI_PREFIX);
+   ObjectsDeleteAll(0, GUI_EQ_PREFIX);
+   ObjectsDeleteAll(0, GUI_PA_PREFIX);
+   m_sk_btn_n = 0;
+   m_sk_hover = -1;
+   m_sk_press = "";
+   m_sk_clean = true;
+  }
+
+void SkinImage(string name, int x, int y, int w, int h, string file)
+  {
+   if(ObjectFind(0, name) < 0)
+     {
+      ObjectCreate(0, name, OBJ_BITMAP_LABEL, 0, 0, 0);
+      ObjectSetInteger(0, name, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+      ObjectSetInteger(0, name, OBJPROP_BACK, false);
+      ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
+      ObjectSetInteger(0, name, OBJPROP_HIDDEN, true);
+      ObjectSetInteger(0, name, OBJPROP_XOFFSET, 0);
+      ObjectSetInteger(0, name, OBJPROP_YOFFSET, 0);
+     }
+   ObjectSetInteger(0, name, OBJPROP_XDISTANCE, x);
+   ObjectSetInteger(0, name, OBJPROP_YDISTANCE, y);
+   ObjectSetInteger(0, name, OBJPROP_XSIZE, w);
+   ObjectSetInteger(0, name, OBJPROP_YSIZE, h);
+   string cur = ObjectGetString(0, name, OBJPROP_BMPFILE, 0);
+   if(cur != file)
+     {
+      ObjectSetString(0, name, OBJPROP_BMPFILE, 0, file);
+      ObjectSetString(0, name, OBJPROP_BMPFILE, 1, file);
+     }
+  }
+
+//--- caption -> asset prefix (btn_<slug>_ / pill_<slug>_)
+string SkinSlug(string caption, int btn_w)
+  {
+   if(caption == "-")              return "btn_minus_";
+   if(caption == "+")              return "btn_plus_";
+   if(caption == "PAUSE")          return "btn_pause_";
+   if(caption == "RESUME")         return "btn_resume_";
+   if(caption == "LVLS ON")        return "btn_lvls_on_";
+   if(caption == "LVLS OFF")       return "btn_lvls_off_";
+   if(caption == "CLS BUY")        return "btn_cls_buy_";
+   if(caption == "CLS SELL")       return "btn_cls_sell_";
+   if(caption == "DEL PEND")       return "btn_del_pend_";
+   if(caption == "CLOSE ALL")      return "btn_close_all_";
+   if(caption == "BE ALL")         return "btn_be_all_";
+   if(caption == "TRAIL")          return "btn_trail_";
+   if(caption == "SAVE HTML")      return "btn_save_html_";
+   if(caption == "REFRESH")        return "btn_refresh_";
+   if(caption == "ALL")            return "pill_all_";
+   if(caption == "TODAY")          return "pill_today_";
+   if(caption == "HWM")            return "pill_hwm_";
+   if(StringFind(caption, "RESET HALT") == 0)
+     {
+      if(btn_w < 160)
+         return "btn_reset_halt_";
+      return (StringFind(caption, "TRADE AGAIN") >= 0) ? "btn_reset_halt_trade_again_"
+                                                       : "btn_reset_halt_resume_";
+     }
+   return "";
+  }
+
+int SkinFind(string name)
+  {
+   for(int i = 0; i < m_sk_btn_n; i++)
+      if(m_sk_btn_name[i] == name)
+         return i;
+   return -1;
+  }
+
+void SkinApplyState(int idx, int state)
+  {
+   if(idx < 0 || idx >= m_sk_btn_n)
+      return;
+   string st = (state == 2) ? "p" : ((state == 1) ? "h" : "n");
+   SkinImage(m_sk_btn_name[idx], m_sk_btn_x[idx], m_sk_btn_y[idx],
+             m_sk_btn_w[idx], m_sk_btn_h[idx],
+             SkinPath(m_sk_btn_slug[idx] + st + ".png"));
+  }
+
+void SkinRegisterButton(string name, string pre, int x, int y, int w, int h)
+  {
+   int i = SkinFind(name);
+   if(i < 0)
+     {
+      if(m_sk_btn_n >= SKIN_BTN_MAX)
+         return;
+      i = m_sk_btn_n;
+      m_sk_btn_n++;
+      m_sk_btn_name[i] = name;
+     }
+   if(pre == "btn_minus_" || pre == "btn_plus_")
+      h = 20;
+   m_sk_btn_slug[i] = pre;
+   m_sk_btn_x[i]    = x;
+   m_sk_btn_y[i]    = y;
+   m_sk_btn_w[i]    = w;
+   m_sk_btn_h[i]    = h;
+   int state = (m_sk_press == name) ? 2 : ((m_sk_hover == i) ? 1 : 0);
+   SkinApplyState(i, state);
+  }
+
+//--- hit-test a chart pixel against the registered skin buttons
+int SkinHitTest(int mx, int my)
+  {
+   for(int i = 0; i < m_sk_btn_n; i++)
+     {
+      if(mx >= m_sk_btn_x[i] && mx <= m_sk_btn_x[i] + m_sk_btn_w[i] &&
+         my >= m_sk_btn_y[i] && my <= m_sk_btn_y[i] + m_sk_btn_h[i])
+         return i;
+     }
+   return -1;
+  }
+
+//--- hover highlight (chart client pixels, same space as OBJPROP_XDISTANCE)
+void SkinMouseMove(int mx, int my)
+  {
+   if(!InpUseImageSkin)
+      return;
+   int hit = -1;
+   if(InpSkinButtonHover)
+      hit = SkinHitTest(mx, my);
+   if(hit == m_sk_hover)
+      return;
+   if(m_sk_hover >= 0)
+      SkinApplyState(m_sk_hover, 0);
+   m_sk_hover = hit;
+   if(m_sk_hover >= 0)
+      SkinApplyState(m_sk_hover, 1);
+   ChartRedraw(0);
+  }
+
+//--- flash the pressed bitmap, then fall back to hover/normal
+void SkinPressStart(string name)
+  {
+   int i = SkinFind(name);
+   if(i < 0)
+      return;
+   m_sk_press    = name;
+   m_sk_press_ms = GetTickCount();
+   SkinApplyState(i, 2);
+   ChartRedraw(0);
+  }
+
+void SkinPressTick()
+  {
+   if(StringLen(m_sk_press) == 0)
+      return;
+   if(GetTickCount() - m_sk_press_ms < 180)
+      return;
+   m_sk_press = "";
+   if(m_sk_hover >= 0)
+      SkinApplyState(m_sk_hover, 1);
+   ChartRedraw(0);
+  }
+
 void RenderDashboard()
   {
    int width = 402;
@@ -1996,13 +2236,28 @@ void RenderDashboard()
    //--- Minimized view
    if(m_panel_minimized)
      {
-      CreateNeonHalo(GUI_PREFIX, x, y, width, 34, halted ? CLR_NEON_RED : CLR_NEON_CYAN, halted ? CLR_NEON_RED_MID : CLR_NEON_CYAN_MID, halted ? CLR_NEON_RED_DIM : CLR_NEON_CYAN_DIM);
-      CreateOrUpdateRect(GUI_PREFIX + "Bg", x, y, width, 34, InpPanelBgColor, halted ? CLR_NEON_RED : CLR_NEON_CYAN);
-      CreateOrUpdateRect(GUI_PREFIX + "AccentTop", x, y, width, 3, InpPanelHeaderColor, InpPanelHeaderColor);
-      CreateOrUpdateText(GUI_PREFIX + "Title", "GOLD X9", x + 12, y + 9, CLR_WHITE, 10, true, "Segoe UI");
-      CreateOrUpdateRect(GUI_PREFIX + "ProBadge", x + 86, y + 9, 40, 17, InpPanelHeaderColor, InpPanelHeaderColor);
-      CreateOrUpdateText(GUI_PREFIX + "ProTxt", "PRO", x + 95, y + 11, CLR_WHITE, 8, true, "Segoe UI");
-      CreateOrUpdateText(GUI_PREFIX + "MiniStat", "● " + status_str, x + 136, y + 10, status_clr, 9, true, "Segoe UI");
+      if(SkinOn())
+        {
+         SkinCleanOnce();
+         SkinImage(GUI_PREFIX + "SkinBg", x, y, width, 34, SkinPath(halted ? "hud_halt_min.png" : "hud_min.png"));
+         ObjectDelete(0, GUI_PREFIX + "Title");
+         ObjectDelete(0, GUI_PREFIX + "ProBadge");
+         ObjectDelete(0, GUI_PREFIX + "ProTxt");
+         if(halted)
+            ObjectDelete(0, GUI_PREFIX + "MiniStat");   // RESET HALT button takes that space
+         else
+            CreateOrUpdateText(GUI_PREFIX + "MiniStat", "● " + status_str, x + 150, y + 10, status_clr, 9, true, "Segoe UI");
+        }
+      else
+        {
+         CreateNeonHalo(GUI_PREFIX, x, y, width, 34, halted ? CLR_NEON_RED : CLR_NEON_CYAN, halted ? CLR_NEON_RED_MID : CLR_NEON_CYAN_MID, halted ? CLR_NEON_RED_DIM : CLR_NEON_CYAN_DIM);
+         CreateOrUpdateRect(GUI_PREFIX + "Bg", x, y, width, 34, InpPanelBgColor, halted ? CLR_NEON_RED : CLR_NEON_CYAN);
+         CreateOrUpdateRect(GUI_PREFIX + "AccentTop", x, y, width, 3, InpPanelHeaderColor, InpPanelHeaderColor);
+         CreateOrUpdateText(GUI_PREFIX + "Title", "GOLD X9", x + 12, y + 9, CLR_WHITE, 10, true, "Segoe UI");
+         CreateOrUpdateRect(GUI_PREFIX + "ProBadge", x + 86, y + 9, 40, 17, InpPanelHeaderColor, InpPanelHeaderColor);
+         CreateOrUpdateText(GUI_PREFIX + "ProTxt", "PRO", x + 95, y + 11, CLR_WHITE, 8, true, "Segoe UI");
+         CreateOrUpdateText(GUI_PREFIX + "MiniStat", "● " + status_str, x + 136, y + 10, status_clr, 9, true, "Segoe UI");
+        }
       CreateOrUpdateTextAnchored(GUI_PREFIX + "TimeTxt", TimeToString(TimeCurrent(), TIME_SECONDS), x + width - 40, y + 11, InpPanelMutedColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
       CreateOrUpdateButtonEx(GUI_PREFIX + "BtnMin", "+", x + width - 30, y + 7, 22, 20, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 10);
       if(halted)
@@ -2015,15 +2270,27 @@ void RenderDashboard()
    int height = 600;
 
    //--- Main Panel Frame: Solid Raised + Neon Cyan Halo (Red when halted)
-   CreateNeonHalo(GUI_PREFIX, x, y, width, height, halted ? CLR_NEON_RED : CLR_NEON_CYAN, halted ? CLR_NEON_RED_MID : CLR_NEON_CYAN_MID, halted ? CLR_NEON_RED_DIM : CLR_NEON_CYAN_DIM);
-   CreateOrUpdateRect(GUI_PREFIX + "Bg", x, y, width, height, InpPanelBgColor, halted ? CLR_NEON_RED : CLR_NEON_CYAN);
-   CreateOrUpdateRect(GUI_PREFIX + "AccentTop", x, y, width, 3, InpPanelHeaderColor, InpPanelHeaderColor);
+   if(SkinOn())
+     {
+      SkinCleanOnce();
+      SkinImage(GUI_PREFIX + "SkinBg", x, y, width, height, SkinPath(halted ? "hud_halt.png" : "hud.png"));
+      ObjectDelete(0, GUI_PREFIX + "Title");
+      ObjectDelete(0, GUI_PREFIX + "ProBadge");
+      ObjectDelete(0, GUI_PREFIX + "ProTxt");
+      CreateOrUpdateText(GUI_PREFIX + "StatusTxt", "● " + status_str, x + 176, y + 10, status_clr, 9, true, "Segoe UI");
+     }
+   else
+     {
+      CreateNeonHalo(GUI_PREFIX, x, y, width, height, halted ? CLR_NEON_RED : CLR_NEON_CYAN, halted ? CLR_NEON_RED_MID : CLR_NEON_CYAN_MID, halted ? CLR_NEON_RED_DIM : CLR_NEON_CYAN_DIM);
+      CreateOrUpdateRect(GUI_PREFIX + "Bg", x, y, width, height, InpPanelBgColor, halted ? CLR_NEON_RED : CLR_NEON_CYAN);
+      CreateOrUpdateRect(GUI_PREFIX + "AccentTop", x, y, width, 3, InpPanelHeaderColor, InpPanelHeaderColor);
 
-   //--- Header Row
-   CreateOrUpdateText(GUI_PREFIX + "Title", "GOLD X9", x + 12, y + 9, CLR_WHITE, 10, true, "Segoe UI");
-   CreateOrUpdateRect(GUI_PREFIX + "ProBadge", x + 86, y + 9, 40, 17, InpPanelHeaderColor, InpPanelHeaderColor);
-   CreateOrUpdateText(GUI_PREFIX + "ProTxt", "PRO", x + 95, y + 11, CLR_WHITE, 8, true, "Segoe UI");
-   CreateOrUpdateText(GUI_PREFIX + "StatusTxt", "● " + status_str, x + 136, y + 10, status_clr, 9, true, "Segoe UI");
+      //--- Header Row
+      CreateOrUpdateText(GUI_PREFIX + "Title", "GOLD X9", x + 12, y + 9, CLR_WHITE, 10, true, "Segoe UI");
+      CreateOrUpdateRect(GUI_PREFIX + "ProBadge", x + 86, y + 9, 40, 17, InpPanelHeaderColor, InpPanelHeaderColor);
+      CreateOrUpdateText(GUI_PREFIX + "ProTxt", "PRO", x + 95, y + 11, CLR_WHITE, 8, true, "Segoe UI");
+      CreateOrUpdateText(GUI_PREFIX + "StatusTxt", "● " + status_str, x + 136, y + 10, status_clr, 9, true, "Segoe UI");
+     }
    CreateOrUpdateTextAnchored(GUI_PREFIX + "TimeTxt", TimeToString(TimeCurrent(), TIME_SECONDS), x + width - 40, y + 11, InpPanelMutedColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
    CreateOrUpdateButtonEx(GUI_PREFIX + "BtnMin", "-", x + width - 30, y + 8, 22, 20, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 10);
 
@@ -2053,29 +2320,41 @@ void RenderDashboard()
    int kx2 = kx1 + kpi_w + kpi_gap_x;
 
    // KPI 1: BALANCE
-   CreateOrUpdateRect(GUI_PREFIX + "Kpi1Bg", kx1, cur_y, kpi_w, kpi_h, InpPanelCardColor, CLR_BORDER);
-   CreateOrUpdateText(GUI_PREFIX + "Kpi1Lbl", "BALANCE", kx1 + 9, cur_y + 4, InpPanelMutedColor, 7, true, "Segoe UI");
+   if(!SkinOn())
+     {
+      CreateOrUpdateRect(GUI_PREFIX + "Kpi1Bg", kx1, cur_y, kpi_w, kpi_h, InpPanelCardColor, CLR_BORDER);
+      CreateOrUpdateText(GUI_PREFIX + "Kpi1Lbl", "BALANCE", kx1 + 9, cur_y + 4, InpPanelMutedColor, 7, true, "Segoe UI");
+     }
    CreateOrUpdateText(GUI_PREFIX + "Kpi1Val", StringFormat("$%.2f", balance), kx1 + 9, cur_y + 16, InpPanelTextColor, 10, true, "Consolas");
    CreateOrUpdateText(GUI_PREFIX + "Kpi1Sub", StringFormat("MGN %s | FREE %s", FormatCompactMoney(margin), FormatCompactMoney(free_margin)), kx1 + 9, cur_y + 33, InpPanelMutedColor, 7, false, "Consolas");
 
    // KPI 2: EQUITY
-   CreateOrUpdateRect(GUI_PREFIX + "Kpi2Bg", kx2, cur_y, kpi_w, kpi_h, InpPanelCardColor, CLR_BORDER);
-   CreateOrUpdateText(GUI_PREFIX + "Kpi2Lbl", "EQUITY", kx2 + 9, cur_y + 4, InpPanelMutedColor, 7, true, "Segoe UI");
+   if(!SkinOn())
+     {
+      CreateOrUpdateRect(GUI_PREFIX + "Kpi2Bg", kx2, cur_y, kpi_w, kpi_h, InpPanelCardColor, CLR_BORDER);
+      CreateOrUpdateText(GUI_PREFIX + "Kpi2Lbl", "EQUITY", kx2 + 9, cur_y + 4, InpPanelMutedColor, 7, true, "Segoe UI");
+     }
    CreateOrUpdateText(GUI_PREFIX + "Kpi2Val", StringFormat("$%.2f", equity), kx2 + 9, cur_y + 16, CLR_WHITE, 10, true, "Consolas");
    CreateOrUpdateText(GUI_PREFIX + "Kpi2Sub", StringFormat("HWM PEAK $%.2f", ref_peak), kx2 + 9, cur_y + 33, InpPanelMutedColor, 7, false, "Consolas");
 
    // KPI 3: FLOATING P/L
    int ky2 = cur_y + kpi_h + kpi_gap_y;
    color flt_clr = (floating_profit > 0.001) ? CLR_POSITIVE : (floating_profit < -0.001 ? CLR_NEGATIVE : InpPanelTextColor);
-   CreateOrUpdateRect(GUI_PREFIX + "Kpi3Bg", kx1, ky2, kpi_w, kpi_h, InpPanelCardColor, CLR_BORDER);
-   CreateOrUpdateText(GUI_PREFIX + "Kpi3Lbl", "FLOATING P/L", kx1 + 9, ky2 + 4, InpPanelMutedColor, 7, true, "Segoe UI");
+   if(!SkinOn())
+     {
+      CreateOrUpdateRect(GUI_PREFIX + "Kpi3Bg", kx1, ky2, kpi_w, kpi_h, InpPanelCardColor, CLR_BORDER);
+      CreateOrUpdateText(GUI_PREFIX + "Kpi3Lbl", "FLOATING P/L", kx1 + 9, ky2 + 4, InpPanelMutedColor, 7, true, "Segoe UI");
+     }
    CreateOrUpdateText(GUI_PREFIX + "Kpi3Val", StringFormat("%s$%.2f", (floating_profit >= 0.0 ? "+" : "-"), MathAbs(floating_profit)), kx1 + 9, ky2 + 16, flt_clr, 10, true, "Consolas");
    CreateOrUpdateText(GUI_PREFIX + "Kpi3Sub", StringFormat("%+.2f%% | %d/%d POS", floating_pct, open_pos, InpMaxOpenPositions), kx1 + 9, ky2 + 33, InpPanelMutedColor, 7, false, "Consolas");
 
    // KPI 4: TODAY REALIZED
    color day_clr = (today_realized > 0.001) ? CLR_POSITIVE : (today_realized < -0.001 ? CLR_NEGATIVE : InpPanelTextColor);
-   CreateOrUpdateRect(GUI_PREFIX + "Kpi4Bg", kx2, ky2, kpi_w, kpi_h, InpPanelCardColor, CLR_BORDER);
-   CreateOrUpdateText(GUI_PREFIX + "Kpi4Lbl", "TODAY REALIZED", kx2 + 9, ky2 + 4, InpPanelMutedColor, 7, true, "Segoe UI");
+   if(!SkinOn())
+     {
+      CreateOrUpdateRect(GUI_PREFIX + "Kpi4Bg", kx2, ky2, kpi_w, kpi_h, InpPanelCardColor, CLR_BORDER);
+      CreateOrUpdateText(GUI_PREFIX + "Kpi4Lbl", "TODAY REALIZED", kx2 + 9, ky2 + 4, InpPanelMutedColor, 7, true, "Segoe UI");
+     }
    CreateOrUpdateText(GUI_PREFIX + "Kpi4Val", StringFormat("%s$%.2f", (today_realized >= 0.0 ? "+" : "-"), MathAbs(today_realized)), kx2 + 9, ky2 + 16, day_clr, 10, true, "Consolas");
    string day_sub = (today_total > 0) ? StringFormat("%dW / %dL (%.0f%%)", today_wins, today_losses, today_wr) : "NO CLOSED TRADES";
    CreateOrUpdateText(GUI_PREFIX + "Kpi4Sub", day_sub, kx2 + 9, ky2 + 33, InpPanelMutedColor, 7, false, "Consolas");
@@ -2084,9 +2363,11 @@ void RenderDashboard()
    cur_y += 108;
    double spread_points = (Point > 0.0) ? ((Ask - Bid) / Point) : 0.0;
    color  spread_clr    = (spread_points <= InpMaxSpreadPoints) ? InpPanelMutedColor : CLR_NEGATIVE;
-   CreateOrUpdateRect(GUI_PREFIX + "TeleBar", x + 10, cur_y, width - 20, 22, CLR_CARD2, CLR_BORDER);
-   CreateOrUpdateText(GUI_PREFIX + "TeleSpr", StringFormat("SPREAD %.0f/%.0f", spread_points, InpMaxSpreadPoints), x + 18, cur_y + 5, spread_clr, 7, (spread_points > InpMaxSpreadPoints), "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "TeleCfg", StringFormat("|  OCO:%s  |  CD:%dm  |  EXP:%.0fh", (InpCancelOppositePend ? "ON" : "OFF"), InpCooldownMinutes, InpPendingExpiryHours), x + 122, cur_y + 5, InpPanelMutedColor, 7, false, "Consolas");
+   int tele_dx = SkinOn() ? 12 : 0;
+   if(!SkinOn())
+      CreateOrUpdateRect(GUI_PREFIX + "TeleBar", x + 10, cur_y, width - 20, 22, CLR_CARD2, CLR_BORDER);
+   CreateOrUpdateText(GUI_PREFIX + "TeleSpr", StringFormat("SPREAD %.0f/%.0f", spread_points, InpMaxSpreadPoints), x + 18 + tele_dx, cur_y + 5, spread_clr, 7, (spread_points > InpMaxSpreadPoints), "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "TeleCfg", StringFormat("|  OCO:%s  |  CD:%dm  |  EXP:%.0fh", (InpCancelOppositePend ? "ON" : "OFF"), InpCooldownMinutes, InpPendingExpiryHours), x + 122 + tele_dx, cur_y + 5, InpPanelMutedColor, 7, false, "Consolas");
 
    //--- Risk Limits (Drawdown Meters)
    cur_y += 29;
@@ -2095,8 +2376,11 @@ void RenderDashboard()
    double daily_rem = MathMax(0.0, m_initial_daily_equity * (InpMaxDailyDDPercent - daily_dd) / 100.0);
    double total_rem = MathMax(0.0, ref_peak * (InpMaxTotalDDPercent - total_dd) / 100.0);
 
-   CreateOrUpdateRect(GUI_PREFIX + "DDCard", x + 10, cur_y, width - 20, 78, InpPanelCardColor, CLR_BORDER);
-   CreateOrUpdateText(GUI_PREFIX + "DDHdr", "RISK LIMITS", x + 18, cur_y + 6, CLR_INFO, 8, true, "Segoe UI");
+   if(!SkinOn())
+     {
+      CreateOrUpdateRect(GUI_PREFIX + "DDCard", x + 10, cur_y, width - 20, 78, InpPanelCardColor, CLR_BORDER);
+      CreateOrUpdateText(GUI_PREFIX + "DDHdr", "RISK LIMITS", x + 18, cur_y + 6, CLR_INFO, 8, true, "Segoe UI");
+     }
    DrawProgressBar(GUI_PREFIX + "DailyDD", x + 18, cur_y + 22, width - 36, "DAILY DD", daily_dd, InpMaxDailyDDPercent, daily_rem, CLR_POSITIVE);
    DrawProgressBar(GUI_PREFIX + "TotalDD", x + 18, cur_y + 49, width - 36, "HWM DD  ", total_dd, InpMaxTotalDDPercent, total_rem, InpPanelHeaderColor);
 
@@ -2109,8 +2393,16 @@ void RenderDashboard()
          active_cnt++;
      }
 
-   CreateOrUpdateRect(GUI_PREFIX + "StratCard", x + 10, cur_y, width - 20, 198, InpPanelCardColor, CLR_BORDER);
-   CreateOrUpdateText(GUI_PREFIX + "StratHdr", StringFormat("STRATEGY MATRIX (%d/9)", active_cnt), x + 18, cur_y + 6, CLR_INFO, 8, true, "Segoe UI");
+   if(!SkinOn())
+     {
+      CreateOrUpdateRect(GUI_PREFIX + "StratCard", x + 10, cur_y, width - 20, 198, InpPanelCardColor, CLR_BORDER);
+      CreateOrUpdateText(GUI_PREFIX + "StratHdr", StringFormat("STRATEGY MATRIX (%d/9)", active_cnt), x + 18, cur_y + 6, CLR_INFO, 8, true, "Segoe UI");
+     }
+   else
+     {
+      ObjectDelete(0, GUI_PREFIX + "StratHdr");
+      CreateOrUpdateText(GUI_PREFIX + "StratCnt", StringFormat("%d/9 ACTIVE", active_cnt), x + 168, cur_y + 5, CLR_CYAN, 7, true, "Segoe UI");
+     }
 
    int grid_x = x + 18;
    int grid_y = cur_y + 24;
@@ -2168,8 +2460,11 @@ void RenderDashboard()
 
    //--- Order Execution Bar
    cur_y += 205;
-   CreateOrUpdateRect(GUI_PREFIX + "ActCard", x + 10, cur_y, width - 20, 126, InpPanelCardColor, CLR_BORDER);
-   CreateOrUpdateText(GUI_PREFIX + "ActHdr", "ORDER EXECUTION", x + 18, cur_y + 6, CLR_INFO, 8, true, "Segoe UI");
+   if(!SkinOn())
+     {
+      CreateOrUpdateRect(GUI_PREFIX + "ActCard", x + 10, cur_y, width - 20, 126, InpPanelCardColor, CLR_BORDER);
+      CreateOrUpdateText(GUI_PREFIX + "ActHdr", "ORDER EXECUTION", x + 18, cur_y + 6, CLR_INFO, 8, true, "Segoe UI");
+     }
 
    int bx     = x + 18;
    int btn_y1 = cur_y + 23;
@@ -2401,22 +2696,41 @@ void RenderEquityCurvePanel()
       double roi_min    = (base_eq > 0.0) ? ((closed_cur - base_eq) / base_eq) * 100.0 : 0.0;
       color  roi_clr    = (roi_min >= 0.0) ? CLR_POSITIVE : CLR_NEGATIVE;
 
-      CreateNeonHalo(GUI_EQ_PREFIX, ex, ey, ew, eh, CLR_NEON_GRN, CLR_NEON_GRN_MID, CLR_NEON_GRN_DIM);
-      CreateOrUpdateRect(GUI_EQ_PREFIX + "Bg", ex, ey, ew, eh, InpPanelBgColor, CLR_NEON_GRN_MID);
-      CreateOrUpdateRect(GUI_EQ_PREFIX + "AccentTop", ex, ey, ew, 3, CLR_LIME, CLR_LIME);
-      CreateOrUpdateText(GUI_EQ_PREFIX + "Title", "EQUITY CURVE (CLOSED)", ex + 12, ey + 10, CLR_WHITE, 9, true, "Segoe UI");
+      if(InpUseImageSkin && ew == EQ_PANEL_W)
+        {
+         SkinCleanOnce();
+         SkinImage(GUI_EQ_PREFIX + "SkinBg", ex, ey, ew, eh, SkinPath("eq_min.png"));
+         ObjectDelete(0, GUI_EQ_PREFIX + "Title");
+        }
+      else
+        {
+         CreateNeonHalo(GUI_EQ_PREFIX, ex, ey, ew, eh, CLR_NEON_GRN, CLR_NEON_GRN_MID, CLR_NEON_GRN_DIM);
+         CreateOrUpdateRect(GUI_EQ_PREFIX + "Bg", ex, ey, ew, eh, InpPanelBgColor, CLR_NEON_GRN_MID);
+         CreateOrUpdateRect(GUI_EQ_PREFIX + "AccentTop", ex, ey, ew, 3, CLR_LIME, CLR_LIME);
+         CreateOrUpdateText(GUI_EQ_PREFIX + "Title", "EQUITY CURVE (CLOSED)", ex + 12, ey + 10, CLR_WHITE, 9, true, "Segoe UI");
+        }
       CreateOrUpdateTextAnchored(GUI_EQ_PREFIX + "MiniROI", StringFormat("$%.2f (%+.2f%% | %dT)", closed_cur, roi_min, m_eq_closed_trades), ex + ew - 40, ey + 10, roi_clr, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
       CreateOrUpdateButtonEx(GUI_EQ_PREFIX + "BtnEqMin", "+", ex + ew - 30, ey + 7, 22, 20, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 10);
       return;
      }
 
    //--- Expanded Panel Frame: Solid Raised + Emerald Neon Halo + 3px Accent Bar
-   CreateNeonHalo(GUI_EQ_PREFIX, ex, ey, ew, eh, CLR_NEON_GRN, CLR_NEON_GRN_MID, CLR_NEON_GRN_DIM);
-   CreateOrUpdateRect(GUI_EQ_PREFIX + "Bg", ex, ey, ew, eh, InpPanelBgColor, CLR_NEON_GRN_MID);
-   CreateOrUpdateRect(GUI_EQ_PREFIX + "AccentTop", ex, ey, ew, 3, CLR_LIME, CLR_LIME);
+   bool skin_eq = (InpUseImageSkin && ew == EQ_PANEL_W);
+   if(skin_eq)
+     {
+      SkinCleanOnce();
+      SkinImage(GUI_EQ_PREFIX + "SkinBg", ex, ey, ew, eh, SkinPath("eq.png"));
+      ObjectDelete(0, GUI_EQ_PREFIX + "Title");
+     }
+   else
+     {
+      CreateNeonHalo(GUI_EQ_PREFIX, ex, ey, ew, eh, CLR_NEON_GRN, CLR_NEON_GRN_MID, CLR_NEON_GRN_DIM);
+      CreateOrUpdateRect(GUI_EQ_PREFIX + "Bg", ex, ey, ew, eh, InpPanelBgColor, CLR_NEON_GRN_MID);
+      CreateOrUpdateRect(GUI_EQ_PREFIX + "AccentTop", ex, ey, ew, 3, CLR_LIME, CLR_LIME);
 
-   //--- Header & Interactive Filter Buttons (ALL / TODAY / HWM / -)
-   CreateOrUpdateText(GUI_EQ_PREFIX + "Title", "EQUITY CURVE (CLOSED TRADES)", ex + 12, ey + 10, CLR_WHITE, 9, true, "Segoe UI");
+      //--- Header & Interactive Filter Buttons (ALL / TODAY / HWM / -)
+      CreateOrUpdateText(GUI_EQ_PREFIX + "Title", "EQUITY CURVE (CLOSED TRADES)", ex + 12, ey + 10, CLR_WHITE, 9, true, "Segoe UI");
+     }
 
    color all_bg   = (m_eq_filter_mode == 0) ? InpPanelHeaderColor : CLR_BTN_BG;
    color all_fg   = (m_eq_filter_mode == 0) ? CLR_WHITE : InpPanelMutedColor;
@@ -2704,7 +3018,8 @@ void RenderEquityCurvePanel()
    int sy = ey + 210;
    int sw_total = ew - 24;
    int sw_col   = sw_total / 4;
-   CreateOrUpdateRect(GUI_EQ_PREFIX + "StatBg", ex + 12, sy, sw_total, 30, InpPanelCardColor, CLR_BORDER);
+   if(!skin_eq)
+      CreateOrUpdateRect(GUI_EQ_PREFIX + "StatBg", ex + 12, sy, sw_total, 30, InpPanelCardColor, CLR_BORDER);
 
    for(int d = 1; d < 4; d++)
       CreateOrUpdateRect(StringFormat("%sStatDiv%d", GUI_EQ_PREFIX, d), ex + 12 + d * sw_col, sy + 5, 1, 20, CLR_BORDER, CLR_BORDER);
@@ -3380,6 +3695,8 @@ void RenderProfitAnalyserPanel()
       return;
      }
 
+   bool skin_pa = (InpUseImageSkin && pw == PA_PANEL_W);
+
    int eq_h   = m_eq_minimized ? 34 : EQ_PANEL_H;
    int eq_top = chart_h - eq_h - InpEqPanelMarginY;
    int py     = InpPaPanelY;
@@ -3396,10 +3713,19 @@ void RenderProfitAnalyserPanel()
          ObjectsDeleteAll(0, GUI_PA_PREFIX);
          return;
         }
-      CreateNeonHalo(GUI_PA_PREFIX, px, py, pw, 34, CLR_NEON_VIO, CLR_NEON_VIO_MID, CLR_NEON_VIO_DIM);
-      CreateOrUpdateRect(GUI_PA_PREFIX + "Bg", px, py, pw, 34, InpPanelBgColor, CLR_NEON_VIO_MID);
-      CreateOrUpdateRect(GUI_PA_PREFIX + "AccentTop", px, py, pw, 3, CLR_NEON_VIO, CLR_NEON_VIO);
-      CreateOrUpdateText(GUI_PA_PREFIX + "Title", "PROFIT ANALYSER", px + 12, py + 10, CLR_WHITE, 9, true, "Segoe UI");
+      if(skin_pa)
+        {
+         SkinCleanOnce();
+         SkinImage(GUI_PA_PREFIX + "SkinBg", px, py, pw, 34, SkinPath("pa_min.png"));
+         ObjectDelete(0, GUI_PA_PREFIX + "Title");
+        }
+      else
+        {
+         CreateNeonHalo(GUI_PA_PREFIX, px, py, pw, 34, CLR_NEON_VIO, CLR_NEON_VIO_MID, CLR_NEON_VIO_DIM);
+         CreateOrUpdateRect(GUI_PA_PREFIX + "Bg", px, py, pw, 34, InpPanelBgColor, CLR_NEON_VIO_MID);
+         CreateOrUpdateRect(GUI_PA_PREFIX + "AccentTop", px, py, pw, 3, CLR_NEON_VIO, CLR_NEON_VIO);
+         CreateOrUpdateText(GUI_PA_PREFIX + "Title", "PROFIT ANALYSER", px + 12, py + 10, CLR_WHITE, 9, true, "Segoe UI");
+        }
       color tot_clr_min = (m_pa_total_profit >= 0.0) ? CLR_POSITIVE : CLR_NEGATIVE;
       CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "MiniTot", StringFormat("%s$%.2f | %dD", (m_pa_total_profit >= 0.0 ? "+" : "-"), MathAbs(m_pa_total_profit), m_pa_day_count), px + pw - 42, py + 10, tot_clr_min, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
       CreateOrUpdateButtonEx(GUI_PA_PREFIX + "BtnPaMin", "+", px + pw - 30, py + 7, 22, 20, CLR_BTN_BG, InpPanelTextColor, CLR_NEON_VIO_MID, 10);
@@ -3419,14 +3745,24 @@ void RenderProfitAnalyserPanel()
    if(stats_ok)
       BuildPeriodStats(false);
 
-   //--- Panel frame + neon halo
-   CreateNeonHalo(GUI_PA_PREFIX, px, py, pw, ph, CLR_NEON_VIO, CLR_NEON_VIO_MID, CLR_NEON_VIO_DIM);
-   CreateOrUpdateRect(GUI_PA_PREFIX + "Bg", px, py, pw, ph, InpPanelBgColor, CLR_NEON_VIO_MID);
-   CreateOrUpdateRect(GUI_PA_PREFIX + "AccentTop", px, py, pw, 3, CLR_NEON_VIO, CLR_NEON_VIO);
+   //--- Panel frame + neon halo (vector) or baked skin bitmap
+   if(skin_pa)
+     {
+      SkinCleanOnce();
+      SkinImage(GUI_PA_PREFIX + "SkinBg", px, py, pw, ph, SkinPath(stats_ok ? "pa.png" : "pa_short.png"));
+      ObjectDelete(0, GUI_PA_PREFIX + "Title");
+      ObjectDelete(0, GUI_PA_PREFIX + "Sub");
+     }
+   else
+     {
+      CreateNeonHalo(GUI_PA_PREFIX, px, py, pw, ph, CLR_NEON_VIO, CLR_NEON_VIO_MID, CLR_NEON_VIO_DIM);
+      CreateOrUpdateRect(GUI_PA_PREFIX + "Bg", px, py, pw, ph, InpPanelBgColor, CLR_NEON_VIO_MID);
+      CreateOrUpdateRect(GUI_PA_PREFIX + "AccentTop", px, py, pw, 3, CLR_NEON_VIO, CLR_NEON_VIO);
 
-   //--- Header
-   CreateOrUpdateText(GUI_PA_PREFIX + "Title", "PROFIT ANALYSER", px + 12, py + 10, CLR_WHITE, 9, true, "Segoe UI");
-   CreateOrUpdateText(GUI_PA_PREFIX + "Sub", "LAST 5 TRADING DAYS | NEWEST FIRST", px + 12, py + 22, InpPanelMutedColor, 7, false, "Consolas");
+      //--- Header
+      CreateOrUpdateText(GUI_PA_PREFIX + "Title", "PROFIT ANALYSER", px + 12, py + 10, CLR_WHITE, 9, true, "Segoe UI");
+      CreateOrUpdateText(GUI_PA_PREFIX + "Sub", "LAST 5 TRADING DAYS | NEWEST FIRST", px + 12, py + 22, InpPanelMutedColor, 7, false, "Consolas");
+     }
    color hdr_tot_clr = (m_pa_total_profit >= 0.0) ? CLR_POSITIVE : CLR_NEGATIVE;
    CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "HdrTot", StringFormat("ALL TIME %s$%.2f (%+.2f%%)", (m_pa_total_profit >= 0.0 ? "+" : "-"), MathAbs(m_pa_total_profit), m_pa_total_gain_pct), px + pw - 42, py + 11, hdr_tot_clr, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
    CreateOrUpdateButtonEx(GUI_PA_PREFIX + "BtnPaMin", "-", px + pw - 30, py + 8, 22, 18, CLR_BTN_BG, InpPanelTextColor, CLR_NEON_VIO_MID, 9);
@@ -3441,14 +3777,17 @@ void RenderProfitAnalyserPanel()
    int cx_pnl  = px + pw - 200;
    int cx_gain = px + pw - 104;
    int cx_wr   = px + pw - 14;
-   CreateOrUpdateRect(GUI_PA_PREFIX + "ColHdr", cw_l, colh_y, cw_w, 18, CLR_CARD2, CLR_BORDER);
-   CreateOrUpdateText(GUI_PA_PREFIX + "ColDate",   "DATE",    px + 18,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI");
-   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColLot",  "LOT",    cx_lot,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColTrd",  "TRADES", cx_trd,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColPt",   "$/TRADE", cx_pt,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColPnl",  "PROFIT",  cx_pnl, colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColGain", "GAIN",    cx_gain,colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColWr",   "W/R",     cx_wr,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+   if(!skin_pa)
+     {
+      CreateOrUpdateRect(GUI_PA_PREFIX + "ColHdr", cw_l, colh_y, cw_w, 18, CLR_CARD2, CLR_BORDER);
+      CreateOrUpdateText(GUI_PA_PREFIX + "ColDate",   "DATE",    px + 18,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI");
+      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColLot",  "LOT",    cx_lot,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColTrd",  "TRADES", cx_trd,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColPt",   "$/TRADE", cx_pt,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColPnl",  "PROFIT",  cx_pnl, colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColGain", "GAIN",    cx_gain,colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColWr",   "W/R",     cx_wr,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+     }
 
    //--- Daily rows: index 0 = current/newest day, index 1..4 = previous trading days
    int row_y = py + 60;
@@ -3470,7 +3809,10 @@ void RenderProfitAnalyserPanel()
 
       if(idx >= m_pa_day_count)
         {
-         CreateOrUpdateRect(row_prefix + "_Bg", cw_l, ry, cw_w, 22, InpPanelBgColor, C'32,38,54');
+         if(!skin_pa)
+            CreateOrUpdateRect(row_prefix + "_Bg", cw_l, ry, cw_w, 22, InpPanelBgColor, C'32,38,54');
+         else
+            ObjectDelete(0, row_prefix + "_Bg");
          CreateOrUpdateText(row_prefix + "_Txt", "-", px + 18, ry + 5, C'52,60,78', 8, false, "Consolas");
          ObjectDelete(0, row_prefix + "_Date");
          ObjectDelete(0, row_prefix + "_Lot");
@@ -3496,11 +3838,19 @@ void RenderProfitAnalyserPanel()
       d5_wins   += m_pa_days[idx].wins;
       d5_losses += m_pa_days[idx].losses;
 
-      CreateOrUpdateRect(row_prefix + "_Bg", cw_l, ry, cw_w, 22, row_bg, is_today ? CLR_NEON_VIO_MID : C'36,44,62');
-      if(is_today)
-         CreateOrUpdateRect(row_prefix + "_Mark", cw_l, ry, 2, 22, CLR_NEON_VIO, CLR_NEON_VIO);
+      if(!skin_pa)
+        {
+         CreateOrUpdateRect(row_prefix + "_Bg", cw_l, ry, cw_w, 22, row_bg, is_today ? CLR_NEON_VIO_MID : C'36,44,62');
+         if(is_today)
+            CreateOrUpdateRect(row_prefix + "_Mark", cw_l, ry, 2, 22, CLR_NEON_VIO, CLR_NEON_VIO);
+         else
+            ObjectDelete(0, row_prefix + "_Mark");
+        }
       else
+        {
+         ObjectDelete(0, row_prefix + "_Bg");
          ObjectDelete(0, row_prefix + "_Mark");
+        }
 
       CreateOrUpdateText(row_prefix + "_Date", PaDateString(m_pa_days[idx].day_id), px + 18, ry + 5, is_today ? CLR_WHITE : InpPanelTextColor, 8, is_today, "Consolas");
       CreateOrUpdateTextAnchored(row_prefix + "_Lot", StringFormat("%.2f", m_pa_days[idx].lots), cx_lot, ry + 5, InpPanelTextColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
@@ -3514,7 +3864,8 @@ void RenderProfitAnalyserPanel()
    //--- 5-DAY SUMMARY STRIP: NET / TRADES / $ PER TRADE / W-R / LOT
    int sum_y  = row_y + rows * 24 + 6;
    int sum_w  = pw - 20;
-   CreateOrUpdateRect(GUI_PA_PREFIX + "SumBg", cw_l, sum_y, sum_w, 40, CLR_CARD2, CLR_BORDER);
+   if(!skin_pa)
+      CreateOrUpdateRect(GUI_PA_PREFIX + "SumBg", cw_l, sum_y, sum_w, 40, CLR_CARD2, CLR_BORDER);
 
    int q_w = sum_w / 5;
    int shown_days  = (m_pa_day_count < rows) ? m_pa_day_count : rows;
@@ -3527,17 +3878,20 @@ void RenderProfitAnalyserPanel()
    color d5_clr     = (d5_profit > 0.001) ? CLR_POSITIVE : (d5_profit < -0.001 ? CLR_NEGATIVE : InpPanelMutedColor);
    color d5_ptclr   = (d5_pt > 0.001) ? CLR_POSITIVE : (d5_pt < -0.001 ? CLR_NEGATIVE : InpPanelMutedColor);
 
-   for(int q = 0; q < 5; q++)
+   if(!skin_pa)
      {
-      int qx = cw_l + q * q_w;
-      if(q > 0)
-         CreateOrUpdateRect(StringFormat("%sSumDiv%d", GUI_PA_PREFIX, q), qx, sum_y + 6, 1, 28, CLR_BORDER, CLR_BORDER);
+      for(int q = 0; q < 5; q++)
+        {
+         int qx = cw_l + q * q_w;
+         if(q > 0)
+            CreateOrUpdateRect(StringFormat("%sSumDiv%d", GUI_PA_PREFIX, q), qx, sum_y + 6, 1, 28, CLR_BORDER, CLR_BORDER);
+        }
+      CreateOrUpdateText(GUI_PA_PREFIX + "SumL1", "5D NET",     cw_l + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
+      CreateOrUpdateText(GUI_PA_PREFIX + "SumL2", "5D TRADES",  cw_l + q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
+      CreateOrUpdateText(GUI_PA_PREFIX + "SumL3", "5D $/TRADE", cw_l + 2 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
+      CreateOrUpdateText(GUI_PA_PREFIX + "SumL4", "5D W/R",     cw_l + 3 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
+      CreateOrUpdateText(GUI_PA_PREFIX + "SumL5", "5D LOT",     cw_l + 4 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
      }
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumL1", "5D NET",     cw_l + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumL2", "5D TRADES",  cw_l + q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumL3", "5D $/TRADE", cw_l + 2 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumL4", "5D W/R",     cw_l + 3 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumL5", "5D LOT",     cw_l + 4 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
 
    CreateOrUpdateText(GUI_PA_PREFIX + "SumV1", PaSigned(d5_profit), cw_l + 10, sum_y + 19, d5_clr, 9, true, "Consolas");
    CreateOrUpdateText(GUI_PA_PREFIX + "SumV2", IntegerToString(d5_trades), cw_l + q_w + 10, sum_y + 19, CLR_WHITE, 9, true, "Consolas");
@@ -3550,9 +3904,12 @@ void RenderProfitAnalyserPanel()
    if(stats_ok)
      {
       int an_y = sum_y + 46;
-      CreateOrUpdateRect(GUI_PA_PREFIX + "AnBg", cw_l, an_y, sum_w, PA_AN_BLOCK_H, CLR_CARD2, CLR_BORDER);
-      CreateOrUpdateRect(GUI_PA_PREFIX + "AnTop", cw_l, an_y, sum_w, 2, CLR_NEON_VIO, CLR_NEON_VIO);
-      CreateOrUpdateText(GUI_PA_PREFIX + "AnTitle", "PERIOD ANALYTICS  (CLOSED EA TRADES)", cw_l + 10, an_y + 6, CLR_NEON_VIO, 7, true, "Segoe UI");
+      if(!skin_pa)
+        {
+         CreateOrUpdateRect(GUI_PA_PREFIX + "AnBg", cw_l, an_y, sum_w, PA_AN_BLOCK_H, CLR_CARD2, CLR_BORDER);
+         CreateOrUpdateRect(GUI_PA_PREFIX + "AnTop", cw_l, an_y, sum_w, 2, CLR_NEON_VIO, CLR_NEON_VIO);
+         CreateOrUpdateText(GUI_PA_PREFIX + "AnTitle", "PERIOD ANALYTICS  (CLOSED EA TRADES)", cw_l + 10, an_y + 6, CLR_NEON_VIO, 7, true, "Segoe UI");
+        }
 
       int a_net = cw_l + (int)(sum_w * 0.36);
       int a_trd = cw_l + (int)(sum_w * 0.48);
@@ -3562,13 +3919,16 @@ void RenderProfitAnalyserPanel()
       int a_dd  = cw_l + sum_w - 8;
 
       int ah_y = an_y + 20;
-      CreateOrUpdateText(GUI_PA_PREFIX + "AnH0", "PERIOD", cw_l + 10, ah_y, InpPanelMutedColor, 7, true, "Segoe UI");
-      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH1", "NET",     a_net, ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH2", "TRADES",  a_trd, ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH3", "W/L",     a_wl,  ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH4", "PF",      a_pf,  ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH5", "LONG/SHORT", a_ls, ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH6", "MAX DD",  a_dd,  ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+      if(!skin_pa)
+        {
+         CreateOrUpdateText(GUI_PA_PREFIX + "AnH0", "PERIOD", cw_l + 10, ah_y, InpPanelMutedColor, 7, true, "Segoe UI");
+         CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH1", "NET",     a_net, ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+         CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH2", "TRADES",  a_trd, ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+         CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH3", "W/L",     a_wl,  ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+         CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH4", "PF",      a_pf,  ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+         CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH5", "LONG/SHORT", a_ls, ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+         CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH6", "MAX DD",  a_dd,  ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+        }
 
       string an_lab[PA_PERIODS] = {"TODAY", "THIS WEEK", "THIS MONTH", "TOTAL"};
       for(int a = 0; a < PA_PERIODS; a++)
@@ -3577,7 +3937,10 @@ void RenderProfitAnalyserPanel()
          int    ay   = ah_y + 14 + a * 17;
          bool   is_t = (a == 3);
 
-         CreateOrUpdateRect(ap + "Bg", cw_l + 4, ay - 1, sum_w - 8, 16, ((a % 2) == 0) ? CLR_ROW_ALT : CLR_CARD2, ((a % 2) == 0) ? CLR_ROW_ALT : CLR_CARD2);
+         if(!skin_pa)
+            CreateOrUpdateRect(ap + "Bg", cw_l + 4, ay - 1, sum_w - 8, 16, ((a % 2) == 0) ? CLR_ROW_ALT : CLR_CARD2, ((a % 2) == 0) ? CLR_ROW_ALT : CLR_CARD2);
+         else
+            ObjectDelete(0, ap + "Bg");
 
          color net_c = (m_pa_period[a].net > 0.001) ? CLR_POSITIVE : (m_pa_period[a].net < -0.001 ? CLR_NEGATIVE : InpPanelMutedColor);
          double pf_v = PeriodPF(m_pa_period[a]);
@@ -5052,6 +5415,17 @@ void CreateOrUpdateTextAnchored(string name, string text, int x, int y, color te
 
 void CreateOrUpdateButtonEx(string name, string text, int x, int y, int w, int h, color bg_color, color text_color, color border_color, int font_size)
   {
+   //--- Image skin: swap the native button for a baked 3-state bitmap
+   if(InpUseImageSkin)
+     {
+      string pre = SkinSlug(text, w);
+      if(StringLen(pre) > 0)
+        {
+         SkinRegisterButton(name, pre, x, y, w, h);
+         return;
+        }
+     }
+
    if(ObjectFind(0, name) < 0)
      {
       ObjectCreate(0, name, OBJ_BUTTON, 0, 0, 0);
