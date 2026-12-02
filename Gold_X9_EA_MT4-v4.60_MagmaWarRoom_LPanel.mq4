@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.19"
+#property version   "5.20"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.19 - filters + full analytics + CSV (compile-clean)"
+#property description "BUILD 5.20 - compound lot ladder + filters + analytics"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -16,7 +16,8 @@ enum ENUM_LOT_SIZING
    LOT_FIXED         = 1, // Fixed Lots
    LOT_TIERED        = 2, // Tiered Lot Sizing (1-100)
    LOT_RISK_FACTOR   = 3, // Risk Scale Factor (Legacy %)
-   LOT_TRUE_RISK_PCT = 4  // True % Risk by SL Distance
+   LOT_TRUE_RISK_PCT = 4, // True % Risk by SL Distance
+   LOT_COMPOUND      = 5  // Compound Ladder (each account doubling = +1 step)
   };
 
 enum ENUM_TRADE_FREQ
@@ -134,6 +135,13 @@ extern double           InpFixedLotSize        = 0.01;           // Fixed Lot Si
 extern double           InpRiskScaleFactor     = 1.0;            // Risk Scale / True Risk (%)
 extern double           InpMaxLotCap           = 50.0;           // Maximum Lot Cap Per Order
 
+extern string           InpHeader3b            = "--- Compound Ladder (LOT_COMPOUND) ---";
+extern double           InpCompoundBaseLot     = 0.01;           // Starting Lot of the Ladder
+extern double           InpCompoundStepLot     = 0.01;           // Lot Added at Every Account Doubling
+extern double           InpCompoundStartBalance= 0.0;            // Ladder Base Balance (0 = Auto: Balance at First Run)
+extern double           InpCompoundDownBufferPct = 3.0;          // Step-Down Buffer (% Below Level Before Reducing)
+extern bool             InpCompoundPersist     = true;           // Remember Base/Level Across Restarts
+
 extern string           InpHeader4             = "=== 4. Risk Safeguards ===";
 extern double           InpMaxDailyDDPercent   = 10.0;           // Max Daily Equity Drawdown (%)
 extern double           InpMaxTotalDDPercent   = 50.0;           // Max Total/HWM Equity Drawdown (%)
@@ -198,6 +206,8 @@ int               m_rep_bad_magic       = 0;
 int               m_rep_pending         = 0;
 int               m_rep_hist_total      = 0;
 uint              m_rep_snap_ms         = 0;
+double            m_comp_base            = 0.0;   // Compound ladder: base balance of the current ladder
+int               m_comp_level           = 0;     // Compound ladder: current step (0 = base lot)
 bool              m_pa_minimized         = false;
 double            m_pa_total_lots        = 0.0;
 double            m_pa_total_profit      = 0.0;
@@ -457,6 +467,7 @@ int OnInit()
    LoadOrInitEquityState();
    InitSubStrategies();
    ApplyAnalysisFilters();
+   InitCompoundLadder();
    ResetRuntimeCache();
    SeedEquityHistory();
 
@@ -942,6 +953,7 @@ void OnTick()
       return;
      }
 
+   UpdateCompoundLadder();
    ManageOpenPositions();
    EnforceMoneyStop();
    CleanExpiredPendingOrders();
@@ -1667,7 +1679,161 @@ void CleanExpiredPendingOrders()
   }
 
 //+------------------------------------------------------------------+
-//| Calculate Lot Size (Fixed, Tiered, Scale Factor, or True Risk %) |
+//| Compound Ladder: balance at level N must reach base * 2^N        |
+//+------------------------------------------------------------------+
+double CompoundThreshold(int level, double base)
+  {
+   double thr = base;
+   for(int i = 0; i < level; i++)
+      thr = thr * 2.0;
+   return thr;
+  }
+
+//+------------------------------------------------------------------+
+//| Which ladder level does this balance qualify for?                 |
+//+------------------------------------------------------------------+
+int CompoundLevelForBalance(double balance, double base)
+  {
+   if(base <= 0.0)
+      return 0;
+   int    level = 0;
+   double thr   = base;
+   while(level < 30 && balance >= thr * 2.0)
+     {
+      thr = thr * 2.0;
+      level++;
+     }
+   return level;
+  }
+
+//+------------------------------------------------------------------+
+//| Lot for the current ladder level                                  |
+//+------------------------------------------------------------------+
+double CompoundLotForLevel(int level)
+  {
+   if(level < 0) level = 0;
+   return InpCompoundBaseLot + InpCompoundStepLot * (double)level;
+  }
+
+//+------------------------------------------------------------------+
+//| Effective lot right now (used by the panel and the report)        |
+//+------------------------------------------------------------------+
+double CurrentCompoundLot()
+  {
+   if(InpLotSizingMethod != LOT_COMPOUND)
+      return InpFixedLotSize;
+   double base = (m_comp_base > 0.0) ? m_comp_base : AccountBalance();
+   int    lvl  = m_comp_level;
+   if(lvl <= 0)
+      lvl = CompoundLevelForBalance(AccountBalance(), base);
+   return CompoundLotForLevel(lvl);
+  }
+
+//+------------------------------------------------------------------+
+//| Initialise the ladder (base balance + saved level)                |
+//+------------------------------------------------------------------+
+void InitCompoundLadder()
+  {
+   m_comp_base  = 0.0;
+   m_comp_level = 0;
+   if(InpLotSizingMethod != LOT_COMPOUND)
+      return;
+
+   double bal = AccountBalance();
+
+   //--- Base balance: input override > saved value > current balance
+   if(InpCompoundStartBalance > 0.0)
+      m_comp_base = InpCompoundStartBalance;
+   else if(InpCompoundPersist && GlobalVariableCheck(m_gv_prefix + "COMP_BASE"))
+      m_comp_base = GlobalVariableGet(m_gv_prefix + "COMP_BASE");
+   if(m_comp_base <= 0.0)
+      m_comp_base = bal;
+
+   if(InpCompoundPersist && GlobalVariableCheck(m_gv_prefix + "COMP_LVL"))
+     {
+      int saved = (int)GlobalVariableGet(m_gv_prefix + "COMP_LVL");
+      int calc  = CompoundLevelForBalance(bal, m_comp_base);
+      m_comp_level = (saved > calc) ? saved : calc;   // never lose a reached step on restart
+     }
+   else
+      m_comp_level = CompoundLevelForBalance(bal, m_comp_base);
+
+   if(InpCompoundPersist && !IsOptimization())
+     {
+      GlobalVariableSet(m_gv_prefix + "COMP_BASE", m_comp_base);
+      GlobalVariableSet(m_gv_prefix + "COMP_LVL", (double)m_comp_level);
+     }
+
+   if(!IsOptimization())
+      Print("Gold X9 compound ladder: base=", DoubleToString(m_comp_base, 2),
+            " level=", m_comp_level, " lot=", DoubleToString(CompoundLotForLevel(m_comp_level), 2),
+            " next step at=", DoubleToString(CompoundThreshold(m_comp_level + 1, m_comp_base), 2));
+  }
+
+//+------------------------------------------------------------------+
+//| Step the ladder up on a doubling, down on a buffered retreat      |
+//+------------------------------------------------------------------+
+void UpdateCompoundLadder()
+  {
+   if(InpLotSizingMethod != LOT_COMPOUND)
+      return;
+   if(m_comp_base <= 0.0)
+     {
+      InitCompoundLadder();
+      return;
+     }
+
+   double bal = AccountBalance();
+   int    raw = CompoundLevelForBalance(bal, m_comp_base);
+
+   if(raw > m_comp_level)
+     {
+      int old_level = m_comp_level;
+      m_comp_level  = raw;
+      if(!IsOptimization())
+         Print("Gold X9 compound ladder: STEP UP L", old_level, " -> L", m_comp_level,
+               "  balance=", DoubleToString(bal, 2),
+               "  lot=", DoubleToString(CompoundLotForLevel(m_comp_level), 2));
+      if(InpCompoundPersist && !IsOptimization())
+         GlobalVariableSet(m_gv_prefix + "COMP_LVL", (double)m_comp_level);
+     }
+   else if(raw < m_comp_level)
+     {
+      //--- Step down only after a buffer below the level threshold (anti-chatter)
+      double thr   = CompoundThreshold(m_comp_level, m_comp_base);
+      double guard = thr * (1.0 - InpCompoundDownBufferPct / 100.0);
+      if(bal <= guard)
+        {
+         int old_level = m_comp_level;
+         m_comp_level  = raw;
+         if(!IsOptimization())
+            Print("Gold X9 compound ladder: STEP DOWN L", old_level, " -> L", m_comp_level,
+                  "  balance=", DoubleToString(bal, 2),
+                  "  lot=", DoubleToString(CompoundLotForLevel(m_comp_level), 2));
+         if(InpCompoundPersist && !IsOptimization())
+            GlobalVariableSet(m_gv_prefix + "COMP_LVL", (double)m_comp_level);
+        }
+     }
+  }
+
+//+------------------------------------------------------------------+
+//| Human readable ladder description (panel + report)                |
+//+------------------------------------------------------------------+
+string CompoundLadderText()
+  {
+   double base = (m_comp_base > 0.0) ? m_comp_base : InpCompoundStartBalance;
+   if(base <= 0.0) base = AccountBalance();
+   string t = "";
+   for(int i = 0; i <= 4; i++)
+     {
+      t = t + (i > 0 ? "  |  " : "") + DoubleToString(CompoundThreshold(i, base), 0) + " -> " +
+          DoubleToString(CompoundLotForLevel(i), 2);
+     }
+   return t;
+  }
+
+//+------------------------------------------------------------------+
+//| Calculate Lot Size (Fixed, Tiered, Scale Factor, True Risk, %)   |
 //+------------------------------------------------------------------+
 double CalculateLotSize(double weight, double entry_price, double sl_price)
   {
@@ -1681,6 +1847,15 @@ double CalculateLotSize(double weight, double entry_price, double sl_price)
    else if(InpLotSizingMethod == LOT_RISK_FACTOR)
      {
       lot = (balance / 100.0) * (InpRiskScaleFactor / 100.0) * weight;
+     }
+   else if(InpLotSizingMethod == LOT_COMPOUND)
+     {
+      double cbase = (m_comp_base > 0.0) ? m_comp_base : InpCompoundStartBalance;
+      if(cbase <= 0.0) cbase = balance;
+      int clvl = m_comp_level;
+      if(clvl <= 0)
+         clvl = CompoundLevelForBalance(balance, cbase);
+      lot = CompoundLotForLevel(clvl);
      }
    else if(InpLotSizingMethod == LOT_TRUE_RISK_PCT)
      {
@@ -1977,7 +2152,10 @@ void RenderDashboard()
 
    //--- Footer telemetry
    string halt_info = halted ? (m_total_halted ? "HWM DD HALT ACTIVE" : "DAILY DD HALT ACTIVE") : "RISK GUARD ARMED";
-   CreateOrUpdateText(GUI_PREFIX + "FooterInfo", StringFormat("MAGIC: %d  |  FREQ: %s", InpMagicNumber, FreqToString(InpTradeFrequency)), x + 18, btn_y3 + 29, InpPanelMutedColor, 7, false, "Consolas");
+   string lot_txt = StringFormat("LOT %.2f", CurrentCompoundLot());
+   if(InpLotSizingMethod == LOT_COMPOUND)
+      lot_txt = StringFormat("LOT %.2f (L%d)", CurrentCompoundLot(), m_comp_level);
+   CreateOrUpdateText(GUI_PREFIX + "FooterInfo", StringFormat("MAGIC: %d  |  %s  |  %s", InpMagicNumber, lot_txt, FreqToString(InpTradeFrequency)), x + 18, btn_y3 + 29, InpPanelMutedColor, 7, false, "Consolas");
    CreateOrUpdateTextAnchored(GUI_PREFIX + "FooterHalt", halt_info, x + width - 18, btn_y3 + 29, halted ? CLR_NEGATIVE : CLR_POSITIVE, 7, halted, "Consolas", ANCHOR_RIGHT_UPPER);
   }
 
@@ -3830,7 +4008,11 @@ void GenerateBacktestHtmlReport(bool final_report)
       H += "<span class='badge' style='background:#101a2b;color:#38bdf8;border-color:#1c3f5c'>LIVE ACCOUNT REPORT</span>";
    H += "<span class='badge'>" + IntegerToString(n) + " closed trades</span>";
    H += "<span class='badge'>MAGIC " + IntegerToString(InpMagicNumber) + "+1..9</span>";
-   H += "<span class='badge'>LOT " + DoubleToString(InpFixedLotSize, 2) + " FIXED</span>";
+   if(InpLotSizingMethod == LOT_COMPOUND)
+      H += "<span class='badge'>LOT COMPOUND " + DoubleToString(InpCompoundBaseLot, 2) + " +" +
+           DoubleToString(InpCompoundStepLot, 2) + "/level</span>";
+   else
+      H += "<span class='badge'>LOT " + DoubleToString(InpFixedLotSize, 2) + " FIXED</span>";
    H += "<span class='badge'>" + AccountCurrency() + " - " + AccountCompany() + "</span>";
    H += "</div>";
    H += "<div class='card' style='margin-top:12px;padding:11px 14px'><span class='mut' style='font-size:11px;letter-spacing:1.2px'>DATA SOURCE&nbsp;&nbsp;</span>";
@@ -3852,7 +4034,15 @@ void GenerateBacktestHtmlReport(bool final_report)
         "  |  pending expiry=" + DoubleToString(InpPendingExpiryHours, 1) + "h" +
         "  |  slippage=" + IntegerToString(InpSlippagePoints) + "pts";
    H += "  |  " + FreqToString(InpTradeFrequency) + " profile";
-   H += "  |  lot=" + DoubleToString(InpFixedLotSize, 2) + " fixed</span></div>";
+   if(InpLotSizingMethod == LOT_COMPOUND)
+      H += "  |  lot=COMPOUND LADDER base " + DoubleToString(InpCompoundBaseLot, 2) +
+           " (+" + DoubleToString(InpCompoundStepLot, 2) + "/level)</span>";
+   else
+      H += "  |  lot=" + DoubleToString(InpFixedLotSize, 2) + " fixed</span>";
+   if(InpLotSizingMethod == LOT_COMPOUND)
+      H += "<div class='sub' style='margin-top:4px'>Ladder: " + CompoundLadderText() +
+           "   (current level L" + IntegerToString(m_comp_level) + ")</div>";
+   H += "</div>";
 
    //--- KPI cards
    H += "<div class='grid g6'>";
