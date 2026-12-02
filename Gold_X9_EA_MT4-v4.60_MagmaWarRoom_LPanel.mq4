@@ -3838,10 +3838,11 @@ void GenerateBacktestHtmlReport(bool final_report)
    H += "<div style='margin-top:6px'><span class='mut' style='font-size:11px;letter-spacing:1.2px'>MAGICS&nbsp;&nbsp;</span>" + BuildMagicDiagnostics() + "</div></div>";
 
    //--- Filters actually applied to this run (self-documenting report)
-   string f_dis = "none", f_hrs = "none", f_stop = "OFF";
+   string f_dis = "", f_hrs = "none", f_stop = "OFF";
    for(int i = 1; i <= 9; i++)
       if(CsvHasInt(InpDisableStrategies, i))
-         f_dis = f_dis + ((f_dis == "none") ? "" : ",") + "S" + IntegerToString(i);
+         f_dis = f_dis + ((StringLen(f_dis) > 0) ? "," : "") + "S" + IntegerToString(i);
+   if(StringLen(f_dis) == 0) f_dis = "none";
    if(StringLen(InpBlockHours) > 0 && m_blocked_count > 0) f_hrs = InpBlockHours;
    if(InpMaxLossPerTradeUSD > 0.0) f_stop = "$" + DoubleToString(InpMaxLossPerTradeUSD, 2);
    H += "<div class='card' style='margin-top:12px;padding:11px 14px'><span class='mut' style='font-size:11px;letter-spacing:1.2px'>ACTIVE FILTERS&nbsp;&nbsp;</span>";
@@ -3991,7 +3992,7 @@ void GenerateBacktestHtmlReport(bool final_report)
    ArrayResize(lb_cnt, 6); ArrayResize(lb_sum, 6); ArrayResize(lb_lab, 6);
    ArrayInitialize(lb_cnt, 0);   ArrayInitialize(lb_sum, 0.0);
    for(int i = 0; i < 6; i++) { lb_cnt[i] = 0; lb_sum[i] = 0.0; lb_lab[i] = ""; }
-   lb_lab[0] = "<= $5";
+   lb_lab[0] = "up to $5";
    lb_lab[1] = "$5 - $10";
    lb_lab[2] = "$10 - $25";
    lb_lab[3] = "$25 - $50";
