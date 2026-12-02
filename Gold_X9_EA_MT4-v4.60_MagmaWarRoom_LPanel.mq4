@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.20"
+#property version   "5.21"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.20 - compound lot ladder + filters + analytics"
+#property description "BUILD 5.21 - PA period analytics + candle countdown"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -81,9 +81,29 @@ struct DailyProfitRow
    double            profit;       // Net realized P/L (profit + swap + comm)
    double            gain_pct;     // Daily % gain vs day start balance
    double            start_balance;// Balance at the start of the day
+   int               trades;       // Closed trades in the day (wins + losses + flat)
    int               wins;         // Winning closed trades
    int               losses;       // Losing closed trades
    double            win_rate;     // Daily win rate %
+  };
+
+//--- Profit Analyser period aggregates (TODAY / WEEK / MONTH / TOTAL)
+struct PeriodStat
+  {
+   int               trades;
+   int               wins;
+   int               losses;
+   int               longs;
+   int               shorts;
+   double            net;
+   double            gp;           // Gross profit
+   double            gl;           // Gross loss (absolute)
+   double            cum;          // Running cumulative within the period
+   double            peak;         // Cumulative peak
+   double            dd;           // Max drawdown inside the period (money)
+   double            best;
+   double            worst;
+   double            lots;
   };
 
 //--- Input Parameters
@@ -104,6 +124,10 @@ extern int              InpPanelY              = 0;              // Left Panel Y
 extern int              InpEqPanelMarginX      = 0;              // Right Panels Right Margin (Pixels)
 extern int              InpEqPanelMarginY      = 0;              // Equity Panel Bottom Margin (Pixels)
 extern int              InpPaPanelY            = 0;              // Profit Analyser Top Y Position (Pixels)
+extern bool             InpPaShowPeriodStats   = true;           // Profit Analyser: Day/Week/Month/Total Analytics Block
+extern bool             InpShowCandleCountdown = true;           // Candle Countdown Box (Solid Raised, Follows Current Candle)
+extern color            InpCountdownBgColor    = C'20,24,36';    // Countdown Box Background
+extern color            InpCountdownTextColor  = C'0,230,200';   // Countdown Box Accent / Digits Color
 
 extern string           InpHeader1             = "=== 1. Trade Setup ===";
 extern int              InpMagicNumber         = 909090;         // EA Base Magic Number
@@ -167,8 +191,12 @@ extern double           InpMaxLossPerTradeUSD  = 14.0;           // Hard money s
 #define EQ_PANEL_H       250
 #define EQ_BMP_W         462
 #define EQ_BMP_H         168
-#define PA_PANEL_W       486
+#define PA_PANEL_W       566
 #define PA_ROWS_SHOWN    5
+#define PA_AN_BLOCK_H    108
+#define PA_PERIODS       4
+
+#define CD_PREFIX        "GoldX9_CD_"
 
 //--- Global Variables
 SubStrategyConfig m_strategies[9];
@@ -214,6 +242,10 @@ double            m_pa_total_profit      = 0.0;
 double            m_pa_total_gain_pct    = 0.0;
 int               m_pa_total_wins        = 0;
 int               m_pa_total_losses      = 0;
+PeriodStat        m_pa_period[PA_PERIODS];   // 0=TODAY 1=WEEK 2=MONTH 3=TOTAL
+bool              m_pp_built             = false;
+int               m_pp_hist              = -1;
+datetime          m_pp_day               = 0;
 int               m_last_chart_w         = 0;
 int               m_last_chart_h         = 0;
 double            m_initial_daily_equity = 0.0;
@@ -486,7 +518,10 @@ int OnInit()
       ChartRedraw(0);
      }
 
-   Print("Gold X9 EA MT4 v5.10 (Solid Raised Neon HUD + Halt Reset + Closed Equity Curve + Profit Analyser) Initialized.");
+   if(!IsTesting() && !IsOptimization())
+      EventSetTimer(1);   // 1-second tick for the candle countdown box
+
+   Print("Gold X9 EA MT4 v5.21 (Compound Ladder + Period Analytics + Candle Countdown) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -502,11 +537,24 @@ void OnDeinit(const int reason)
    ObjectsDeleteAll(0, GUI_PREFIX);
    ObjectsDeleteAll(0, GUI_EQ_PREFIX);
    ObjectsDeleteAll(0, GUI_PA_PREFIX);
+   ObjectsDeleteAll(0, CD_PREFIX);
    ObjectsDeleteAll(0, SWING_PREFIX);
+   EventKillTimer();
    if(StringLen(m_eq_res_name) > 0)
       ResourceFree(m_eq_res_name);
    ChartRedraw(0);
    Print("Gold X9 EA MT4 Deinitialized (Reason: ", reason, ").");
+  }
+
+//+------------------------------------------------------------------+
+//| 1-second timer: keep the candle countdown exact between ticks    |
+//+------------------------------------------------------------------+
+void OnTimer()
+  {
+   if(!InpShowCandleCountdown)
+      return;
+   RenderCandleCountdown();
+   ChartRedraw(0);
   }
 
 //+------------------------------------------------------------------+
@@ -566,6 +614,7 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
             RenderProfitAnalyserPanel();
          if(InpShowEquityPanel)
             RenderEquityCurvePanel();
+         RenderCandleCountdown();
          if(InpShowProfitPanel || InpShowEquityPanel)
             ChartRedraw(0);
         }
@@ -932,6 +981,8 @@ void OnTick()
      }
 
    bool can_render = (!IsTesting() || IsVisualMode());
+   if(can_render)
+      RenderCandleCountdown();
    bool eq_updated = SyncClosedTradeEquityCurve(false);
 
    if(CheckDrawdownBreach())
@@ -3063,6 +3114,7 @@ void BuildDailyProfitStats(bool force)
          m_pa_days[idx].profit        = 0.0;
          m_pa_days[idx].gain_pct      = 0.0;
          m_pa_days[idx].start_balance = running;
+         m_pa_days[idx].trades        = 0;
          m_pa_days[idx].wins          = 0;
          m_pa_days[idx].losses        = 0;
          m_pa_days[idx].win_rate      = 0.0;
@@ -3071,6 +3123,7 @@ void BuildDailyProfitStats(bool force)
 
       m_pa_days[idx].lots   += lots_arr[k];
       m_pa_days[idx].profit += nets[k];
+      m_pa_days[idx].trades++;
       if(nets[k] > 0.0)
          m_pa_days[idx].wins++;
       else
@@ -3083,7 +3136,7 @@ void BuildDailyProfitStats(bool force)
    //--- 4) Finalize per-day GAIN % and W/R %, accumulate account totals
    for(int r = 0; r < m_pa_day_count; r++)
      {
-      int trades = m_pa_days[r].wins + m_pa_days[r].losses;
+      int trades = m_pa_days[r].trades;
       m_pa_days[r].win_rate = (trades > 0) ? (100.0 * (double)m_pa_days[r].wins / (double)trades) : 0.0;
       m_pa_days[r].gain_pct = (m_pa_days[r].start_balance > 0.0)
                               ? (m_pa_days[r].profit / m_pa_days[r].start_balance) * 100.0
@@ -3102,6 +3155,7 @@ void BuildDailyProfitStats(bool force)
      {
       int b = m_pa_day_count - 1 - a;
       int    tmp_id  = m_pa_days[a].day_id;
+      int    tmp_tr  = m_pa_days[a].trades;
       double tmp_lt  = m_pa_days[a].lots;
       double tmp_pf  = m_pa_days[a].profit;
       double tmp_gp  = m_pa_days[a].gain_pct;
@@ -3111,6 +3165,7 @@ void BuildDailyProfitStats(bool force)
       double tmp_wr  = m_pa_days[a].win_rate;
 
       m_pa_days[a].day_id        = m_pa_days[b].day_id;
+      m_pa_days[a].trades        = m_pa_days[b].trades;
       m_pa_days[a].lots          = m_pa_days[b].lots;
       m_pa_days[a].profit        = m_pa_days[b].profit;
       m_pa_days[a].gain_pct      = m_pa_days[b].gain_pct;
@@ -3120,6 +3175,7 @@ void BuildDailyProfitStats(bool force)
       m_pa_days[a].win_rate      = m_pa_days[b].win_rate;
 
       m_pa_days[b].day_id        = tmp_id;
+      m_pa_days[b].trades        = tmp_tr;
       m_pa_days[b].lots          = tmp_lt;
       m_pa_days[b].profit        = tmp_pf;
       m_pa_days[b].gain_pct      = tmp_gp;
@@ -3139,6 +3195,161 @@ string PaDateString(int day_id)
    int mm   = (day_id / 100) % 100;
    int dd   = day_id % 100;
    return StringFormat("%04d.%02d.%02d", yyyy, mm, dd);
+  }
+
+//+------------------------------------------------------------------+
+//| Signed money label (+$12.34 / -$12.34 / $0.00)                   |
+//+------------------------------------------------------------------+
+string PaSigned(double v)
+  {
+   if(v > 0.0000001)  return "+$" + DoubleToString(v, 2);
+   if(v < -0.0000001) return "-$" + DoubleToString(MathAbs(v), 2);
+   return "$0.00";
+  }
+
+//+------------------------------------------------------------------+
+//| Reset one period accumulator                                     |
+//+------------------------------------------------------------------+
+void PeriodStatReset(PeriodStat &s)
+  {
+   s.trades = 0;  s.wins = 0;   s.losses = 0;
+   s.longs  = 0;  s.shorts = 0;
+   s.net    = 0.0; s.gp = 0.0;  s.gl = 0.0;
+   s.cum    = 0.0; s.peak = 0.0; s.dd = 0.0;
+   s.best   = 0.0; s.worst = 0.0; s.lots = 0.0;
+  }
+
+//+------------------------------------------------------------------+
+//| Fold one closed trade into a period accumulator                  |
+//+------------------------------------------------------------------+
+void PeriodStatAdd(PeriodStat &s, double net, int type, double lots)
+  {
+   s.trades++;
+   s.lots += lots;
+   if(type == OP_BUY)       s.longs++;
+   else if(type == OP_SELL) s.shorts++;
+
+   if(net > 0.0)      { s.wins++;   s.gp += net; }
+   else if(net < 0.0) { s.losses++; s.gl += MathAbs(net); }
+
+   s.net += net;
+   s.cum += net;
+   if(s.cum > s.peak) s.peak = s.cum;
+   double dd_now = s.peak - s.cum;
+   if(dd_now > s.dd) s.dd = dd_now;
+
+   if(net > s.best)  s.best  = net;
+   if(net < s.worst) s.worst = net;
+  }
+
+//+------------------------------------------------------------------+
+//| Profit factor of a period accumulator                            |
+//+------------------------------------------------------------------+
+double PeriodPF(PeriodStat &s)
+  {
+   if(s.gl > 0.0000001)
+      return s.gp / s.gl;
+   return (s.gp > 0.0) ? 99.99 : 0.0;
+  }
+
+//+------------------------------------------------------------------+
+//| Build TODAY / WEEK / MONTH / TOTAL aggregates from closed trades |
+//| Each bucket holds: trades, W/L, PF, LONG/SHORT, NET, MAX DD       |
+//+------------------------------------------------------------------+
+void BuildPeriodStats(bool force)
+  {
+   int      hist_total = OrdersHistoryTotal();
+   datetime day0       = iTime(Symbol(), PERIOD_D1, 0);
+   if(day0 <= 0)
+      day0 = (datetime)((long)(TimeCurrent() / 86400) * 86400);
+
+   if(!force && m_pp_built && hist_total == m_pp_hist && day0 == m_pp_day)
+      return;
+   m_pp_hist  = hist_total;
+   m_pp_day   = day0;
+   m_pp_built = true;
+
+   for(int q = 0; q < PA_PERIODS; q++)
+      PeriodStatReset(m_pa_period[q]);
+
+   if(hist_total <= 0)
+      return;
+
+   MqlDateTime td;
+   TimeToStruct(day0, td);
+   int      dow  = td.day_of_week;                       // 0=Sun .. 6=Sat
+   int      back = (dow == 0) ? 6 : (dow - 1);           // Monday-based week
+   datetime wk0  = (datetime)((long)day0 - (long)(back * 86400));
+   datetime mo0  = (datetime)((long)day0 - (long)((td.day - 1) * 86400));
+
+   datetime ctimes[];
+   double   nets[];
+   double   lots_a[];
+   int      typs[];
+   int      n = 0;
+
+   for(int i = 0; i < hist_total; i++)
+     {
+      if(!OrderSelect(i, SELECT_BY_POS, MODE_HISTORY))
+         continue;
+      if(OrderSymbol() != Symbol())
+         continue;
+      int mg = OrderMagicNumber();
+      if(mg < InpMagicNumber + 1 || mg > InpMagicNumber + 9)
+         continue;
+      if(OrderType() > OP_SELL)
+         continue;
+
+      datetime ct = OrderCloseTime();
+      if(ct <= 0)
+         ct = OrderOpenTime();
+      if(ct <= 0)
+         continue;
+
+      ArrayResize(ctimes, n + 1);
+      ArrayResize(nets,   n + 1);
+      ArrayResize(lots_a, n + 1);
+      ArrayResize(typs,   n + 1);
+      ctimes[n] = ct;
+      nets[n]   = OrderProfit() + OrderSwap() + OrderCommission();
+      lots_a[n] = OrderLots();
+      typs[n]   = OrderType();
+      n++;
+     }
+
+   if(n <= 0)
+      return;
+
+   //--- chronological order (required for the intra-period drawdown walk)
+   for(int s2 = 1; s2 < n; s2++)
+     {
+      datetime kt = ctimes[s2];
+      double   kn = nets[s2];
+      double   kl = lots_a[s2];
+      int      ky = typs[s2];
+      int      pp = s2 - 1;
+      while(pp >= 0 && ctimes[pp] > kt)
+        {
+         ctimes[pp + 1] = ctimes[pp];
+         nets[pp + 1]   = nets[pp];
+         lots_a[pp + 1] = lots_a[pp];
+         typs[pp + 1]   = typs[pp];
+         pp--;
+        }
+      ctimes[pp + 1] = kt;
+      nets[pp + 1]   = kn;
+      lots_a[pp + 1] = kl;
+      typs[pp + 1]   = ky;
+     }
+
+   for(int k = 0; k < n; k++)
+     {
+      PeriodStatAdd(m_pa_period[3], nets[k], typs[k], lots_a[k]);   // TOTAL
+      if(ctimes[k] >= mo0) PeriodStatAdd(m_pa_period[2], nets[k], typs[k], lots_a[k]);   // MONTH
+      if(ctimes[k] >= wk0) PeriodStatAdd(m_pa_period[1], nets[k], typs[k], lots_a[k]);   // WEEK
+      if(ctimes[k] >= day0)
+         PeriodStatAdd(m_pa_period[0], nets[k], typs[k], lots_a[k]);                     // TODAY
+     }
   }
 
 //+------------------------------------------------------------------+
@@ -3196,13 +3407,17 @@ void RenderProfitAnalyserPanel()
      }
 
    //--- Fixed 5-row view: today on top, then the 4 previous trading days (no paging)
-   int rows = PA_ROWS_SHOWN;
-   int ph   = rows * 24 + 130;
+   int  rows    = PA_ROWS_SHOWN;
+   int  base_ph = rows * 24 + 130;
+   bool stats_ok = (InpPaShowPeriodStats && avail >= base_ph + PA_AN_BLOCK_H + 12);
+   int  ph      = base_ph + (stats_ok ? PA_AN_BLOCK_H + 12 : 0);
    if(avail < ph)
      {
       ObjectsDeleteAll(0, GUI_PA_PREFIX);
       return;
      }
+   if(stats_ok)
+      BuildPeriodStats(false);
 
    //--- Panel frame + neon halo
    CreateNeonHalo(GUI_PA_PREFIX, px, py, pw, ph, CLR_NEON_VIO, CLR_NEON_VIO_MID, CLR_NEON_VIO_DIM);
@@ -3220,17 +3435,26 @@ void RenderProfitAnalyserPanel()
    int cw_l = px + 10;
    int cw_w = pw - 20;
    int colh_y = py + 38;
+   int cx_lot  = px + pw - 430;
+   int cx_trd  = px + pw - 372;
+   int cx_pt   = px + pw - 300;
+   int cx_pnl  = px + pw - 200;
+   int cx_gain = px + pw - 104;
+   int cx_wr   = px + pw - 14;
    CreateOrUpdateRect(GUI_PA_PREFIX + "ColHdr", cw_l, colh_y, cw_w, 18, CLR_CARD2, CLR_BORDER);
-   CreateOrUpdateText(GUI_PA_PREFIX + "ColDate",   "DATE",   px + 18,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI");
-   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColLot", "LOT", px + pw - 290, colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColPnl", "PROFIT", px + pw - 176, colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColGain", "GAIN", px + pw - 88, colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColWr",  "W/R", px + pw - 14, colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+   CreateOrUpdateText(GUI_PA_PREFIX + "ColDate",   "DATE",    px + 18,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI");
+   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColLot",  "LOT",    cx_lot,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColTrd",  "TRADES", cx_trd,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColPt",   "$/TRADE", cx_pt,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColPnl",  "PROFIT",  cx_pnl, colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColGain", "GAIN",    cx_gain,colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+   CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColWr",   "W/R",     cx_wr,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
 
    //--- Daily rows: index 0 = current/newest day, index 1..4 = previous trading days
    int row_y = py + 60;
    double d5_lots   = 0.0;
    double d5_profit = 0.0;
+   int    d5_trades = 0;
    int    d5_wins   = 0;
    int    d5_losses = 0;
 
@@ -3250,6 +3474,8 @@ void RenderProfitAnalyserPanel()
          CreateOrUpdateText(row_prefix + "_Txt", "-", px + 18, ry + 5, C'52,60,78', 8, false, "Consolas");
          ObjectDelete(0, row_prefix + "_Date");
          ObjectDelete(0, row_prefix + "_Lot");
+         ObjectDelete(0, row_prefix + "_Trd");
+         ObjectDelete(0, row_prefix + "_Pt");
          ObjectDelete(0, row_prefix + "_Pnl");
          ObjectDelete(0, row_prefix + "_Gain");
          ObjectDelete(0, row_prefix + "_Wr");
@@ -3261,9 +3487,12 @@ void RenderProfitAnalyserPanel()
       color gain_clr = (m_pa_days[idx].gain_pct > 0.001) ? CLR_POSITIVE : (m_pa_days[idx].gain_pct < -0.001 ? CLR_NEGATIVE : InpPanelMutedColor);
       color wr_clr   = (m_pa_days[idx].win_rate >= 50.0) ? CLR_POSITIVE : CLR_WARNING;
       bool  is_today = (m_pa_days[idx].day_id == today_id);
+      double per_trd = (m_pa_days[idx].trades > 0) ? (m_pa_days[idx].profit / (double)m_pa_days[idx].trades) : 0.0;
+      color  pt_clr  = (per_trd > 0.001) ? CLR_POSITIVE : (per_trd < -0.001 ? CLR_NEGATIVE : InpPanelMutedColor);
 
       d5_lots   += m_pa_days[idx].lots;
       d5_profit += m_pa_days[idx].profit;
+      d5_trades += m_pa_days[idx].trades;
       d5_wins   += m_pa_days[idx].wins;
       d5_losses += m_pa_days[idx].losses;
 
@@ -3274,50 +3503,218 @@ void RenderProfitAnalyserPanel()
          ObjectDelete(0, row_prefix + "_Mark");
 
       CreateOrUpdateText(row_prefix + "_Date", PaDateString(m_pa_days[idx].day_id), px + 18, ry + 5, is_today ? CLR_WHITE : InpPanelTextColor, 8, is_today, "Consolas");
-      CreateOrUpdateTextAnchored(row_prefix + "_Lot", StringFormat("%.2f", m_pa_days[idx].lots), px + pw - 290, ry + 5, InpPanelTextColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
-      CreateOrUpdateTextAnchored(row_prefix + "_Pnl", StringFormat("%s$%.2f", (m_pa_days[idx].profit >= 0.0 ? "+" : "-"), MathAbs(m_pa_days[idx].profit)), px + pw - 176, ry + 5, pnl_clr, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
-      CreateOrUpdateTextAnchored(row_prefix + "_Gain", StringFormat("%+.2f%%", m_pa_days[idx].gain_pct), px + pw - 88, ry + 5, gain_clr, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
-      CreateOrUpdateTextAnchored(row_prefix + "_Wr", StringFormat("%.0f%%", m_pa_days[idx].win_rate), px + pw - 14, ry + 5, wr_clr, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateTextAnchored(row_prefix + "_Lot", StringFormat("%.2f", m_pa_days[idx].lots), cx_lot, ry + 5, InpPanelTextColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateTextAnchored(row_prefix + "_Trd", IntegerToString(m_pa_days[idx].trades), cx_trd, ry + 5, InpPanelTextColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateTextAnchored(row_prefix + "_Pt",  StringFormat("%s%.2f", (per_trd >= 0.0 ? "+$" : "-$"), MathAbs(per_trd)), cx_pt, ry + 5, pt_clr, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateTextAnchored(row_prefix + "_Pnl", StringFormat("%s$%.2f", (m_pa_days[idx].profit >= 0.0 ? "+" : "-"), MathAbs(m_pa_days[idx].profit)), cx_pnl, ry + 5, pnl_clr, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateTextAnchored(row_prefix + "_Gain", StringFormat("%+.2f%%", m_pa_days[idx].gain_pct), cx_gain, ry + 5, gain_clr, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateTextAnchored(row_prefix + "_Wr", StringFormat("%.0f%%", m_pa_days[idx].win_rate), cx_wr, ry + 5, wr_clr, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
      }
 
-   //--- 5-DAY SUMMARY STRIP: totals of exactly the 5 rows shown above
+   //--- 5-DAY SUMMARY STRIP: NET / TRADES / $ PER TRADE / W-R / LOT
    int sum_y  = row_y + rows * 24 + 6;
    int sum_w  = pw - 20;
    CreateOrUpdateRect(GUI_PA_PREFIX + "SumBg", cw_l, sum_y, sum_w, 40, CLR_CARD2, CLR_BORDER);
 
-   int q_w = sum_w / 4;
+   int q_w = sum_w / 5;
    int shown_days  = (m_pa_day_count < rows) ? m_pa_day_count : rows;
    int last_idx    = (shown_days > 0) ? (shown_days - 1) : 0;
    double d5_base  = (shown_days > 0) ? m_pa_days[last_idx].start_balance : 0.0;
    double d5_gain  = (d5_base > 0.0) ? (d5_profit / d5_base) * 100.0 : 0.0;
-   int    d5_total = d5_wins + d5_losses;
-   double d5_wr    = (d5_total > 0) ? (100.0 * (double)d5_wins / (double)d5_total) : 0.0;
+   double d5_wr    = (d5_trades > 0) ? (100.0 * (double)d5_wins / (double)d5_trades) : 0.0;
+   double d5_pt    = (d5_trades > 0) ? (d5_profit / (double)d5_trades) : 0.0;
 
    color d5_clr     = (d5_profit > 0.001) ? CLR_POSITIVE : (d5_profit < -0.001 ? CLR_NEGATIVE : InpPanelMutedColor);
-   color d5_gainclr = (d5_gain > 0.001) ? CLR_POSITIVE : (d5_gain < -0.001 ? CLR_NEGATIVE : InpPanelMutedColor);
+   color d5_ptclr   = (d5_pt > 0.001) ? CLR_POSITIVE : (d5_pt < -0.001 ? CLR_NEGATIVE : InpPanelMutedColor);
 
-   for(int q = 0; q < 4; q++)
+   for(int q = 0; q < 5; q++)
      {
       int qx = cw_l + q * q_w;
       if(q > 0)
          CreateOrUpdateRect(StringFormat("%sSumDiv%d", GUI_PA_PREFIX, q), qx, sum_y + 6, 1, 28, CLR_BORDER, CLR_BORDER);
      }
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumL1", "5D TOTAL LOT", cw_l + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumL2", "5D NET PROFIT", cw_l + q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumL3", "5D GAIN", cw_l + 2 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumL4", "5D W/R", cw_l + 3 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumL1", "5D NET",     cw_l + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumL2", "5D TRADES",  cw_l + q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumL3", "5D $/TRADE", cw_l + 2 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumL4", "5D W/R",     cw_l + 3 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumL5", "5D LOT",     cw_l + 4 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
 
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumV1", StringFormat("%.2f", d5_lots), cw_l + 10, sum_y + 19, CLR_WHITE, 9, true, "Consolas");
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumV2", StringFormat("%s$%.2f", (d5_profit >= 0.0 ? "+" : "-"), MathAbs(d5_profit)), cw_l + q_w + 10, sum_y + 19, d5_clr, 9, true, "Consolas");
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumV3", StringFormat("%+.2f%%", d5_gain), cw_l + 2 * q_w + 10, sum_y + 19, d5_gainclr, 9, true, "Consolas");
-   CreateOrUpdateText(GUI_PA_PREFIX + "SumV4", StringFormat("%.0f%% (%d/%d)", d5_wr, d5_wins, d5_total), cw_l + 3 * q_w + 10, sum_y + 19, (d5_wr >= 50.0 ? CLR_POSITIVE : CLR_WARNING), 9, true, "Consolas");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumV1", PaSigned(d5_profit), cw_l + 10, sum_y + 19, d5_clr, 9, true, "Consolas");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumV2", IntegerToString(d5_trades), cw_l + q_w + 10, sum_y + 19, CLR_WHITE, 9, true, "Consolas");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumV3", PaSigned(d5_pt), cw_l + 2 * q_w + 10, sum_y + 19, d5_ptclr, 9, true, "Consolas");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumV4", StringFormat("%.0f%% %dW", d5_wr, d5_wins), cw_l + 3 * q_w + 10, sum_y + 19, (d5_wr >= 50.0 ? CLR_POSITIVE : CLR_WARNING), 9, true, "Consolas");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumV5", StringFormat("%.2f", d5_lots), cw_l + 4 * q_w + 10, sum_y + 19, CLR_WHITE, 9, true, "Consolas");
+
+   //--- PERIOD ANALYTICS: TODAY / WEEK / MONTH / TOTAL
+   int note_y = sum_y + 46;
+   if(stats_ok)
+     {
+      int an_y = sum_y + 46;
+      CreateOrUpdateRect(GUI_PA_PREFIX + "AnBg", cw_l, an_y, sum_w, PA_AN_BLOCK_H, CLR_CARD2, CLR_BORDER);
+      CreateOrUpdateRect(GUI_PA_PREFIX + "AnTop", cw_l, an_y, sum_w, 2, CLR_NEON_VIO, CLR_NEON_VIO);
+      CreateOrUpdateText(GUI_PA_PREFIX + "AnTitle", "PERIOD ANALYTICS  (CLOSED EA TRADES)", cw_l + 10, an_y + 6, CLR_NEON_VIO, 7, true, "Segoe UI");
+
+      int a_net = cw_l + (int)(sum_w * 0.36);
+      int a_trd = cw_l + (int)(sum_w * 0.48);
+      int a_wl  = cw_l + (int)(sum_w * 0.60);
+      int a_pf  = cw_l + (int)(sum_w * 0.70);
+      int a_ls  = cw_l + (int)(sum_w * 0.82);
+      int a_dd  = cw_l + sum_w - 8;
+
+      int ah_y = an_y + 20;
+      CreateOrUpdateText(GUI_PA_PREFIX + "AnH0", "PERIOD", cw_l + 10, ah_y, InpPanelMutedColor, 7, true, "Segoe UI");
+      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH1", "NET",     a_net, ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH2", "TRADES",  a_trd, ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH3", "W/L",     a_wl,  ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH4", "PF",      a_pf,  ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH5", "LONG/SHORT", a_ls, ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH6", "MAX DD",  a_dd,  ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+
+      string an_lab[PA_PERIODS] = {"TODAY", "THIS WEEK", "THIS MONTH", "TOTAL"};
+      for(int a = 0; a < PA_PERIODS; a++)
+        {
+         string ap   = StringFormat("%sAn%d_", GUI_PA_PREFIX, a);
+         int    ay   = ah_y + 14 + a * 17;
+         bool   is_t = (a == 3);
+
+         CreateOrUpdateRect(ap + "Bg", cw_l + 4, ay - 1, sum_w - 8, 16, ((a % 2) == 0) ? CLR_ROW_ALT : CLR_CARD2, ((a % 2) == 0) ? CLR_ROW_ALT : CLR_CARD2);
+
+         color net_c = (m_pa_period[a].net > 0.001) ? CLR_POSITIVE : (m_pa_period[a].net < -0.001 ? CLR_NEGATIVE : InpPanelMutedColor);
+         double pf_v = PeriodPF(m_pa_period[a]);
+         color  pf_c = (pf_v >= 1.5) ? CLR_POSITIVE : ((pf_v >= 1.0) ? CLR_WARNING : CLR_NEGATIVE);
+         string pf_s = (m_pa_period[a].gl > 0.0000001 || m_pa_period[a].gp > 0.0) ? DoubleToString(pf_v, 2) : "-";
+
+         CreateOrUpdateText(ap + "L", an_lab[a], cw_l + 10, ay + 1, is_t ? CLR_WHITE : InpPanelTextColor, 8, is_t, "Segoe UI");
+         CreateOrUpdateTextAnchored(ap + "Net", PaSigned(m_pa_period[a].net), a_net, ay + 1, net_c, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
+         CreateOrUpdateTextAnchored(ap + "Trd", IntegerToString(m_pa_period[a].trades), a_trd, ay + 1, InpPanelTextColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
+         CreateOrUpdateTextAnchored(ap + "Wl",  StringFormat("%d/%d", m_pa_period[a].wins, m_pa_period[a].losses), a_wl, ay + 1, (m_pa_period[a].wins >= m_pa_period[a].losses ? CLR_POSITIVE : CLR_WARNING), 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
+         CreateOrUpdateTextAnchored(ap + "Pf",  pf_s, a_pf, ay + 1, pf_c, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
+         CreateOrUpdateTextAnchored(ap + "Ls",  StringFormat("%d/%d", m_pa_period[a].longs, m_pa_period[a].shorts), a_ls, ay + 1, InpPanelTextColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
+         CreateOrUpdateTextAnchored(ap + "Dd",  (m_pa_period[a].dd > 0.0000001 ? "-$" + DoubleToString(m_pa_period[a].dd, 2) : "$0.00"), a_dd, ay + 1, (m_pa_period[a].dd > 0.0000001 ? CLR_NEGATIVE : InpPanelMutedColor), 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
+        }
+
+      note_y = an_y + PA_AN_BLOCK_H + 4;
+     }
 
    //--- Footer note (no paging: the last 5 trading days are always on screen)
    ObjectDelete(0, GUI_PA_PREFIX + "PageTxt");
    ObjectDelete(0, GUI_PA_PREFIX + "BtnPaPrev");
    ObjectDelete(0, GUI_PA_PREFIX + "BtnPaNext");
-   int foot_y = sum_y + 46;
-   CreateOrUpdateText(GUI_PA_PREFIX + "FootNote", StringFormat("SHOWING %d OF %d TRADING DAYS  |  CLOSED EA TRADES ONLY", shown_days, m_pa_day_count), cw_l + 4, foot_y + 3, InpPanelMutedColor, 7, false, "Consolas");
+   CreateOrUpdateText(GUI_PA_PREFIX + "FootNote", StringFormat("5D GAIN %+.2f%%  |  W/L %d/%d  |  SHOWING %d OF %d DAYS  |  CLOSED EA TRADES", d5_gain, d5_wins, d5_losses, shown_days, m_pa_day_count), cw_l + 4, note_y + 3, InpPanelMutedColor, 7, false, "Consolas");
+  }
+
+//+------------------------------------------------------------------+
+//| Timeframe short label (M1 .. MN1)                                |
+//+------------------------------------------------------------------+
+string X9PeriodLabel()
+  {
+   switch(Period())
+     {
+      case PERIOD_M1:  return "M1";
+      case PERIOD_M5:  return "M5";
+      case PERIOD_M15: return "M15";
+      case PERIOD_M30: return "M30";
+      case PERIOD_H1:  return "H1";
+      case PERIOD_H4:  return "H4";
+      case PERIOD_D1:  return "D1";
+      case PERIOD_W1:  return "W1";
+      case PERIOD_MN1: return "MN";
+     }
+   return "TF";
+  }
+
+//+------------------------------------------------------------------+
+//| Candle Countdown: solid raised box riding the current candle     |
+//| Sits to the RIGHT of the live bar, refreshes every second, and   |
+//| follows the candle automatically when a new bar opens.           |
+//+------------------------------------------------------------------+
+void RenderCandleCountdown()
+  {
+   if(!InpShowCandleCountdown || IsOptimization() || (IsTesting() && !IsVisualMode()))
+     {
+      ObjectsDeleteAll(0, CD_PREFIX);
+      return;
+     }
+
+   datetime bt = iTime(Symbol(), Period(), 0);
+   if(bt <= 0)
+     {
+      ObjectsDeleteAll(0, CD_PREFIX);
+      return;
+     }
+
+   int period_s = PeriodSeconds();
+   if(period_s <= 0)
+      period_s = 60;
+   int elapsed = (int)(TimeCurrent() - bt);
+   if(elapsed < 0)          elapsed = 0;
+   if(elapsed > period_s)   elapsed = period_s;
+   int left = period_s - elapsed;
+
+   string left_txt;
+   if(period_s >= 3600)
+      left_txt = StringFormat("%02d:%02d:%02d", left / 3600, (left % 3600) / 60, left % 60);
+   else
+      left_txt = StringFormat("%02d:%02d", left / 60, left % 60);
+
+   double hi = iHigh(Symbol(), Period(), 0);
+   double lo = iLow(Symbol(), Period(), 0);
+   double pr = (hi + lo) / 2.0;
+   if(pr <= 0.0)
+      pr = Bid;
+
+   int offs = (int)(period_s * 55 / 100);
+   if(offs < 1) offs = 1;
+   datetime tt = (datetime)((long)bt + (long)offs);
+
+   int xs = 0, ys = 0;
+   if(!ChartTimePriceToXY(0, 0, tt, pr, xs, ys))
+     {
+      ObjectsDeleteAll(0, CD_PREFIX);
+      return;
+     }
+
+   int chart_w = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+   int chart_h = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
+   if(chart_w <= 0) chart_w = 1280;
+   if(chart_h <= 0) chart_h = 760;
+
+   //--- Candle not visible on screen: nothing to follow
+   if(xs < 0 || xs > chart_w)
+     {
+      ObjectsDeleteAll(0, CD_PREFIX);
+      return;
+     }
+
+   int bw = (period_s >= 3600) ? 100 : 80;
+   int bh = 30;
+   int bx = xs + 8;                       // right side of the live candle
+   int by = ys - bh / 2;                  // vertically centred on the candle body
+
+   //--- No free space on the right (price scale / chart edge): ride the left side instead
+   if(bx + bw > chart_w - 6)
+      bx = xs - bw - 8;
+   if(bx < 4)                     bx = 4;
+   if(bx + bw > chart_w - 4)      bx = chart_w - bw - 4;
+   if(by < 30)                    by = 30;
+   if(by > chart_h - bh - 6)      by = chart_h - bh - 6;
+
+   bool  hot = (left <= 60);
+   color acc = hot ? CLR_NEGATIVE : InpCountdownTextColor;
+   color bg  = InpCountdownBgColor;
+
+   CreateOrUpdateRect(CD_PREFIX + "Shadow", bx + 3, by + 3, bw, bh, C'8,10,16', C'8,10,16');
+   CreateOrUpdateRect(CD_PREFIX + "Box",    bx, by, bw, bh, bg, acc);
+   CreateOrUpdateRect(CD_PREFIX + "Top",    bx, by, bw, 2, acc, acc);
+   CreateOrUpdateRect(CD_PREFIX + "Prog",   bx, by + bh - 3, 2, 3, acc, acc);
+
+   int prog_w = (int)MathRound((double)bw * (double)elapsed / (double)period_s);
+   if(prog_w < 2)   prog_w = 2;
+   if(prog_w > bw)  prog_w = bw;
+   ObjectSetInteger(0, CD_PREFIX + "Prog", OBJPROP_XSIZE, prog_w);
+
+   CreateOrUpdateText(CD_PREFIX + "Per",  X9PeriodLabel(), bx + 6, by + 3,  InpPanelMutedColor, 7, true, "Consolas");
+   CreateOrUpdateText(CD_PREFIX + "Time", left_txt,        bx + 6, by + 12, acc, 9, true, "Consolas");
   }
 
 //+------------------------------------------------------------------+
