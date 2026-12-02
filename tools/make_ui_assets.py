@@ -145,6 +145,74 @@ def paste_logo_h(canvas, box_h, xy, tag="emblem"):
     return w
 
 # ----------------------------------------------------------------- panels
+
+# ----------------------------------------------------------------- icons
+def _grad_icon(size, color, shape):
+    """Draw a crisp 4x supersampled icon, downsampled to `size`."""
+    S = size * 4
+    im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    hi = tuple(min(255, int(v * 1.35) + 20) for v in color)
+    lo = tuple(int(v * 0.55) for v in color)
+    m = int(S * 0.10)
+    if shape == "shield":
+        pts = [(S / 2, m), (S - m, m + S * 0.14), (S - m, S * 0.52),
+               (S / 2, S - m), (m, S * 0.52), (m, m + S * 0.14)]
+        d.polygon(pts, fill=lo + (255,), outline=hi + (255,))
+        d.line([(S * 0.30, S * 0.50), (S * 0.45, S * 0.66), (S * 0.72, S * 0.34)],
+               fill=(255, 255, 255, 235), width=int(S * 0.09), joint="curve")
+    elif shape == "grid":
+        g = S * 0.055
+        cell = (S - 2 * m - 2 * g) / 3
+        for r in range(3):
+            for c in range(3):
+                x0 = m + c * (cell + g); y0 = m + r * (cell + g)
+                col = hi if (r + c) % 2 == 0 else lo
+                d.rounded_rectangle([x0, y0, x0 + cell, y0 + cell], int(cell * 0.28),
+                                    fill=col + (255,))
+    elif shape == "bolt":
+        pts = [(S * 0.58, m), (S * 0.24, S * 0.55), (S * 0.46, S * 0.55),
+               (S * 0.38, S - m), (S * 0.78, S * 0.42), (S * 0.54, S * 0.42)]
+        d.polygon(pts, fill=hi + (255,))
+        d.poll = None
+    elif shape == "donut":
+        d.arc([m, m, S - m, S - m], start=-90, end=210, fill=hi + (255,), width=int(S * 0.16))
+        d.arc([m, m, S - m, S - m], start=215, end=265, fill=lo + (255,), width=int(S * 0.16))
+    elif shape == "curve":
+        pts = [(m, S * 0.74), (S * 0.34, S * 0.58), (S * 0.52, S * 0.66),
+               (S * 0.70, S * 0.36), (S - m, S * 0.26)]
+        d.line(pts, fill=hi + (255,), width=int(S * 0.11), joint="curve")
+        for px, py in pts[1:]:
+            d.ellipse([px - S * 0.05, py - S * 0.05, px + S * 0.05, py + S * 0.05],
+                      fill=(255, 255, 255, 230))
+    elif shape == "bars":
+        bw = (S - 2 * m) / 4.2
+        for i, h in enumerate((0.40, 0.66, 0.50, 0.86)):
+            x0 = m + i * (bw + bw * 0.35)
+            y0 = S - m - (S - 2 * m) * h
+            d.rounded_rectangle([x0, y0, x0 + bw, S - m], int(bw * 0.3),
+                                fill=(hi if i % 2 else lo) + (255,))
+    elif shape == "clock":
+        d.ellipse([m, m, S - m, S - m], outline=hi + (255,), width=int(S * 0.11))
+        d.line([(S / 2, S / 2), (S / 2, S * 0.28)], fill=hi + (255,), width=int(S * 0.09))
+        d.line([(S / 2, S / 2), (S * 0.70, S * 0.58)], fill=hi + (255,), width=int(S * 0.09))
+        d.ellipse([S * 0.44, S * 0.44, S * 0.56, S * 0.56], fill=hi + (255,))
+    return im.resize((size, size), Image.LANCZOS)
+
+def icon(canvas, xy, size, color, shape):
+    ic = _grad_icon(size, color, shape)
+    canvas.paste(ic, xy, ic)
+    return xy[0] + size
+
+def title_with_icon(canvas, x, y, title, color, shape, size=13):
+    """Section title: icon + small vertical accent bar + tracked text."""
+    d = ImageDraw.Draw(canvas, "RGBA")
+    icon(canvas, (x, y - 1), size, color, shape)
+    tx = x + size + 6
+    d.rectangle([tx, y + 2, tx + 2, y + 10], fill=color + (220,))
+    dtext(d, (tx + 7, y), title, F(SANS_B, 10), TXT, tracking=1.0)
+    return tx + 7 + text_w(title, F(SANS_B, 10), 1.0)
+
 def panel_shell(W, H, accent=CYAN, r=18):
     canvas = Image.new("RGB", (W, H), CHART_BG)
     glow(canvas, (6, 6, W - 6, H - 6), r, accent, strength=120, blur=9)
@@ -188,10 +256,15 @@ def make_hud(halted=False):
     lw = paste_logo_h(c, 23, (13, 10))
     tx = 14 + (lw + 8 if lw else 0)
     dtext(d, (tx, 11), "GOLD X9", F(SANS_B, 15), GOLD, tracking=0.8)
-    pw = int(text_w("PRO", F(SANS_B, 8), 0.8)) + 14
-    px0 = tx + int(text_w("GOLD X9", F(SANS_B, 15), 0.8)) + 8
-    rrect(c, (px0, 12, px0 + pw, 30), 8, (37, 99, 235), (29, 78, 216), border=(96, 165, 250))
-    dtext(d, (px0 + 7, 15), "PRO", F(SANS_B, 8), WHITE, tracking=0.8)
+    # PRO pill at a fixed slot so the LIVE status never collides with it
+    rrect(c, (134, 12, 170, 29), 8, (37, 99, 235), (29, 78, 216), border=(96, 165, 250))
+    dtext(d, (141, 15), "PRO", F(SANS_B, 8), WHITE, tracking=0.8)
+
+    # clock container (vivid) - the live time text is drawn by the EA on top
+    glow(c, (248, 8, 366, 30), 9, (34, 211, 238), 90, 4)
+    rrect(c, (248, 8, 366, 30), 9, (23, 78, 116), (15, 47, 74), border=(56, 189, 248))
+    icon(c, (253, 12), 14, (125, 231, 255), "clock")
+    d.line([(270, 11), (270, 27)], fill=(56, 189, 248, 90))
 
     # KPI 2x2 (EA geometry: 10,36 / 205,36 / 10,90 / 205,90 - 187x48)
     kpi_card(c, 10, 36, 187, 48, GREEN,  "BALANCE")
@@ -206,15 +279,15 @@ def make_hud(halted=False):
 
     # risk card (10,173 382x78)
     card(c, 10, 173, 382, 78)
-    section_title(c, 18, 178, "RISK LIMITS", color=BLUE)
+    title_with_icon(c, 18, 178, "RISK LIMITS", (96, 165, 250), "shield", 13)
 
     # strategy card (10,258 382x198)
     card(c, 10, 258, 382, 198)
-    section_title(c, 18, 263, "STRATEGY MATRIX", color=CYAN)
+    title_with_icon(c, 18, 263, "STRATEGY MATRIX", (34, 211, 238), "grid", 13)
 
     # action card (10,463 382x126)
     card(c, 10, 463, 382, 126)
-    section_title(c, 18, 468, "ORDER EXECUTION", color=VIOLET)
+    title_with_icon(c, 18, 468, "ORDER EXECUTION", (167, 139, 250), "bolt", 13)
 
     # footer hairline
     hairlines(c, 18, W - 18, 566, (30, 46, 72))
@@ -251,7 +324,8 @@ def make_pa(analytics=True):
     band = Image.new("RGB", (W - 6, 40), (18, 22, 44))
     c.paste(band, (3, 3), mask_rr((W - 6, 40), 16))
     d.line([(3, 43), (W - 3, 43)], fill=(48, 36, 82, 255))
-    dtext(d, (14, 9), "PROFIT ANALYSER", F(SANS_B, 13), WHITE, tracking=1.2)
+    icon(c, (12, 8), 15, (167, 139, 250), "donut")
+    dtext(d, (33, 9), "PROFIT ANALYSER", F(SANS_B, 13), WHITE, tracking=1.2)
     dtext(d, (14, 26), "LAST 5 TRADING DAYS  |  NEWEST FIRST", F(SANS, 8), MUTED, tracking=0.7)
 
     # column header strip (10,38 546x18)
@@ -276,7 +350,8 @@ def make_pa(analytics=True):
         # analytics block (10,232 546x108)
         rrect(c, (10, 232, 556, 340), 10, CARD_HI, CARD, border=BORDER)
         d.rectangle([10, 232, 556, 234], fill=VIOLET)
-        dtext(d, (20, 238), "PERIOD ANALYTICS  (CLOSED EA TRADES)", F(SANS_B, 8), VIOLET, tracking=0.8)
+        icon(c, (18, 236), 12, (167, 139, 250), "bars")
+        dtext(d, (34, 238), "PERIOD ANALYTICS  (CLOSED EA TRADES)", F(SANS_B, 8), VIOLET, tracking=0.8)
         cols = [("NET", 0.36), ("TRADES", 0.48), ("W/L", 0.60), ("PF", 0.70),
                 ("LONG/SHORT", 0.82), ("MAX DD", 1.0)]
         for label, frac in cols:
@@ -311,8 +386,9 @@ def make_eq():
     band = Image.new("RGB", (W - 6, 42), (14, 28, 30))
     c.paste(band, (3, 3), mask_rr((W - 6, 42), 16))
     d.line([(3, 44), (W - 3, 44)], fill=(30, 74, 62, 255))
-    dtext(d, (12, 12), "EQUITY CURVE", F(SANS_B, 12), WHITE, tracking=1.1)
-    dtext(d, (128, 17), "CLOSED TRADES", F(SANS, 8), (120, 200, 170), tracking=0.7)
+    icon(c, (11, 11), 14, (52, 211, 153), "curve")
+    dtext(d, (30, 12), "EQUITY CURVE", F(SANS_B, 12), WHITE, tracking=1.1)
+    dtext(d, (146, 17), "CLOSED TRADES", F(SANS, 8), (120, 200, 170), tracking=0.7)
     # chart well exactly where EQ canvas (462x168) is placed: ex+12, ey+34
     rrect(c, (10, 30, W - 10, 204), 10, (20, 24, 36), (16, 20, 30), border=(28, 58, 50), gloss=False)
     # stats row
@@ -400,6 +476,76 @@ def build_buttons():
             img.save(p); made.append(p)
     return made
 
+
+# ---- strategy tiles (118x50) : 8 state variants --------------------------
+CELL_STATES = {
+    "buy":   ((34, 197, 94),  (16, 42, 40),  (12, 30, 29),  (40, 132, 118)),
+    "trail": ((163, 230, 53), (16, 44, 42),  (12, 32, 31),  (46, 140, 128)),
+    "be":    ((34, 211, 238), (16, 40, 52),  (11, 29, 39),  (32, 140, 170)),
+    "sell":  ((239, 68, 68),  (48, 22, 33),  (34, 15, 24),  (158, 58, 76)),
+    "salv":  ((245, 158, 11), (48, 22, 33),  (34, 15, 24),  (158, 58, 76)),
+    "pend":  ((245, 158, 11), (46, 36, 22),  (32, 25, 15),  (152, 112, 38)),
+    "wait":  ((120, 133, 158), (24, 34, 50), (17, 25, 38),  (48, 64, 92)),
+    "off":   ((58, 66, 84),   (16, 22, 34),  (11, 16, 25),  (36, 42, 58)),
+}
+
+def make_cell(key, top, bg0, bg1, border, w=118, h=50, r=11):
+    c = Image.new("RGB", (w, h), CARD)
+    # soft outer ring so the tile sits on the card
+    rrect(c, (0, 0, w, h), r, bg0, bg1, border=border, bw=1)
+    d = ImageDraw.Draw(c, "RGBA")
+    # top accent bar (clipped to the rounded shape)
+    bar = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(bar).rectangle([0, 0, w - 1, 3], fill=top + (255,))
+    c.paste(bar, (0, 0), bar.split()[3].point(lambda v: 255 if v else 0))
+    mask = mask_rr((w, h), r).point(lambda v: 255 if v else 0)
+    grad = Image.new("RGB", (w, h), CHART_BG)
+    grad.paste(c, (0, 0))
+    c.paste(grad, (0, 0), mask)
+    d = ImageDraw.Draw(c, "RGBA")
+    d.line([(r, 4), (w - r, 4)], fill=(255, 255, 255, 22))
+    d.line([(r, h - 2), (w - r, h - 2)], fill=(0, 0, 0, 110))
+    # faint inner glow under the accent
+    gl = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(gl).rectangle([2, 3, w - 3, 12], fill=70)
+    gl = gl.filter(ImageFilter.GaussianBlur(5))
+    c.paste(Image.new("RGB", (w, h), top), (0, 0), gl.point(lambda v: int(v * 0.55)))
+    # redraw border on top
+    d.rounded_rectangle([0, 0, w - 1, h - 1], r, outline=border, width=1)
+    return c
+
+def build_cells():
+    made = []
+    for key, (top, bg0, bg1, bd) in CELL_STATES.items():
+        img = make_cell(key, top, bg0, bg1, bd)
+        p = os.path.join(OUT, f"cell_{key}.bmp".replace(".bmp", ".png"))
+        img.save(p); made.append(p)
+    return made
+
+# ---- 3D progress bars ----------------------------------------------------
+def build_bars():
+    made = []
+    W, H = 366, 9
+    c = Image.new("RGB", (W, H), CARD)
+    rrect(c, (0, 0, W, H), 4, (13, 19, 30), (17, 24, 37), border=(38, 54, 80), bw=1, gloss=False)
+    d = ImageDraw.Draw(c, "RGBA")
+    d.line([(3, 1), (W - 4, 1)], fill=(0, 0, 0, 150))     # inset top shadow
+    d.line([(3, H - 2), (W - 4, H - 2)], fill=(255, 255, 255, 16))
+    d.rounded_rectangle([1, 1, W - 2, H - 2], 3, outline=(0, 0, 0, 60), width=1)
+    c.save(os.path.join(OUT, "bar_track.png")); made.append("bar_track")
+
+    for name, col in (("green", (34, 197, 94)), ("blue", (59, 130, 246)),
+                      ("amber", (245, 158, 11)), ("red", (239, 68, 68))):
+        fw, fh = 362, 5
+        f = Image.new("RGB", (fw, fh), CARD)
+        hi = tuple(min(255, int(v * 1.45) + 22) for v in col)
+        lo = tuple(int(v * 0.78) for v in col)
+        rrect(f, (0, 0, fw, fh), 2, hi, lo, border=None, gloss=False)
+        dd = ImageDraw.Draw(f, "RGBA")
+        dd.line([(2, 0), (fw - 3, 0)], fill=(255, 255, 255, 120))
+        f.save(os.path.join(OUT, f"bar_fill_{name}.png")); made.append(f"bar_fill_{name}")
+    return made
+
 # ----------------------------------------------------------------- preview
 def draw_sample_hud_values(c):
     d = ImageDraw.Draw(c, "RGBA")
@@ -421,19 +567,22 @@ def draw_sample_hud_values(c):
         d.text((18, y), lab, font=mono, fill=TXT)
         tw = d.textlength("REM " + rem, font=mono)
         d.text((382 - tw - 18, y), "REM " + rem, font=mono, fill=col)
-        rrect(c, (18, y + 15, 382 - 18, y + 22), 3, (24, 32, 48), (18, 24, 36), gloss=False)
-        fw = int((382 - 36 - 2) * (0.124 if i == 0 else 0.062))
-        rrect(c, (19, y + 16, 19 + max(3, fw), y + 21), 2, col, col, gloss=False)
+        c.paste(Image.open(os.path.join(OUT, "bar_track.png")), (18, y + 14))
+        fw = int(362 * (0.124 if i == 0 else 0.062))
+        fill_name = "bar_fill_green" if i == 0 else "bar_fill_blue"
+        fi = Image.open(os.path.join(OUT, fill_name + ".png")).crop((0, 0, max(3, fw + 2), 5))
+        c.paste(fi, (20, y + 16))
     d.text((168, 263), "9/9 ACTIVE", font=F(SANS_B, 8), fill=CYAN)
     # strategy grid 3x3 (18,282 cell 118x50 gap 6)
     for i in range(9):
         cx = 18 + (i % 3) * (118 + 6)
         cy = 282 + (i // 3) * (50 + 6)
-        rrect(c, (cx, cy, cx + 118, cy + 50), 9, (22, 30, 48), (17, 24, 39), border=(37, 47, 70))
         st = ["BUY", "WAIT", "SELL", "PEND", "BE", "WAIT", "TRAIL", "BUY", "OFF"][i]
+        key = {"BUY": "buy", "SELL": "sell", "PEND": "pend", "BE": "be",
+               "TRAIL": "trail", "WAIT": "wait", "OFF": "off"}[st]
         col = {"BUY": GREEN, "SELL": RED, "PEND": AMBER, "BE": CYAN,
                "TRAIL": (163, 230, 53), "WAIT": MUTED, "OFF": (90, 96, 112)}[st]
-        d.rectangle([cx, cy, cx + 118, cy + 2], fill=col)
+        c.paste(Image.open(os.path.join(OUT, f"cell_{key}.png")), (cx, cy))
         d.text((cx + 7, cy + 7), f"S{i+1} M15", font=F(MONO_B, 9), fill=TXT)
         d.text((cx + 7, cy + 21), st, font=F(SANS_B, 9), fill=col)
         d.text((cx + 7, cy + 36), ("+$1.24" if st in ("BUY", "BE", "TRAIL") else
@@ -442,7 +591,9 @@ def draw_sample_hud_values(c):
     d.text((18, 569), "MAGIC: 909090  |  LOT 0.01  |  HIGH profile", font=small, fill=MUTED)
     tw = d.textlength("RISK GUARD ARMED", font=F(MONO_B, 9))
     d.text((382 - tw - 18, 569), "RISK GUARD ARMED", font=F(MONO_B, 9), fill=GREEN)
-    d.text((176, 11), "\u25cf LIVE", font=F(SANS_B, 10), fill=GREEN)
+    d.text((176, 11), "LIVE", font=F(SANS_B, 10), fill=GREEN)
+    tw = d.textlength("14:32:08", font=F(MONO_B, 11))
+    d.text((354 - tw, 10), "14:32:08", font=F(MONO_B, 11), fill=(125, 231, 255))
     d.text((300, 13), "14:32:08", font=F(MONO, 9), fill=MUTED)
 
 def draw_sample_pa_values(c, analytics=True):
@@ -519,7 +670,7 @@ def main():
     make_hud(False); make_hud(True); make_hud_min(False); make_hud_min(True)
     make_pa(True); make_pa(False); make_pa_min()
     make_eq(); make_eq_min()
-    made = build_buttons()
+    made = build_buttons() + build_cells() + build_bars()
 
     # -------- preview: real-size panels on a mock chart
     W, H = 1360, 780

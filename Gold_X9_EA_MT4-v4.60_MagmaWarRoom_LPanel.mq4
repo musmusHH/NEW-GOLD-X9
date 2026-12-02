@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.23"
+#property version   "5.24"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.23 - 3D image skin in native BMP (MT4-safe) + all 5.22 features"
+#property description "BUILD 5.24 - rounded strategy tiles, 3D bars, title icons, clock pill"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -552,7 +552,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Gold X9 EA MT4 v5.23 (BMP Image Skin + Compound Ladder + Period Analytics + Candle Countdown) Initialized.");
+   Print("Gold X9 EA MT4 v5.24 (BMP Image Skin + Tiles/Bars/Icons + Compound Ladder + Analytics + Countdown) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2254,7 +2254,7 @@ void RenderDashboard()
          if(halted)
             ObjectDelete(0, GUI_PREFIX + "MiniStat");   // RESET HALT button takes that space
          else
-            CreateOrUpdateText(GUI_PREFIX + "MiniStat", "● " + status_str, x + 150, y + 10, status_clr, 9, true, "Segoe UI");
+            CreateOrUpdateText(GUI_PREFIX + "MiniStat", status_str, x + 150, y + 10, status_clr, 9, true, "Segoe UI");
         }
       else
         {
@@ -2264,9 +2264,9 @@ void RenderDashboard()
          CreateOrUpdateText(GUI_PREFIX + "Title", "GOLD X9", x + 12, y + 9, CLR_WHITE, 10, true, "Segoe UI");
          CreateOrUpdateRect(GUI_PREFIX + "ProBadge", x + 86, y + 9, 40, 17, InpPanelHeaderColor, InpPanelHeaderColor);
          CreateOrUpdateText(GUI_PREFIX + "ProTxt", "PRO", x + 95, y + 11, CLR_WHITE, 8, true, "Segoe UI");
-         CreateOrUpdateText(GUI_PREFIX + "MiniStat", "● " + status_str, x + 136, y + 10, status_clr, 9, true, "Segoe UI");
+         CreateOrUpdateText(GUI_PREFIX + "MiniStat", status_str, x + 136, y + 10, status_clr, 9, true, "Segoe UI");
         }
-      CreateOrUpdateTextAnchored(GUI_PREFIX + "TimeTxt", TimeToString(TimeCurrent(), TIME_SECONDS), x + width - 40, y + 11, InpPanelMutedColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateTextAnchored(GUI_PREFIX + "TimeTxt", TimeToString(TimeCurrent(), TIME_SECONDS), x + width - 40, y + 11, SkinOn() ? InpCountdownTextColor : InpPanelMutedColor, SkinOn() ? 9 : 8, SkinOn(), "Consolas", ANCHOR_RIGHT_UPPER);
       CreateOrUpdateButtonEx(GUI_PREFIX + "BtnMin", "+", x + width - 30, y + 7, 22, 20, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 10);
       if(halted)
          CreateOrUpdateButtonEx(GUI_PREFIX + "BtnResetHalt", "RESET HALT", x + 196, y + 7, 110, 20, CLR_BTN_RST_HALT, CLR_WHITE, CLR_NEON_RED, 8);
@@ -2285,7 +2285,7 @@ void RenderDashboard()
       ObjectDelete(0, GUI_PREFIX + "Title");
       ObjectDelete(0, GUI_PREFIX + "ProBadge");
       ObjectDelete(0, GUI_PREFIX + "ProTxt");
-      CreateOrUpdateText(GUI_PREFIX + "StatusTxt", "● " + status_str, x + 176, y + 10, status_clr, 9, true, "Segoe UI");
+      CreateOrUpdateText(GUI_PREFIX + "StatusTxt", status_str, x + 176, y + 10, status_clr, 9, true, "Segoe UI");
      }
    else
      {
@@ -2297,9 +2297,12 @@ void RenderDashboard()
       CreateOrUpdateText(GUI_PREFIX + "Title", "GOLD X9", x + 12, y + 9, CLR_WHITE, 10, true, "Segoe UI");
       CreateOrUpdateRect(GUI_PREFIX + "ProBadge", x + 86, y + 9, 40, 17, InpPanelHeaderColor, InpPanelHeaderColor);
       CreateOrUpdateText(GUI_PREFIX + "ProTxt", "PRO", x + 95, y + 11, CLR_WHITE, 8, true, "Segoe UI");
-      CreateOrUpdateText(GUI_PREFIX + "StatusTxt", "● " + status_str, x + 136, y + 10, status_clr, 9, true, "Segoe UI");
+      CreateOrUpdateText(GUI_PREFIX + "StatusTxt", status_str, x + 136, y + 10, status_clr, 9, true, "Segoe UI");
      }
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "TimeTxt", TimeToString(TimeCurrent(), TIME_SECONDS), x + width - 40, y + 11, InpPanelMutedColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
+   if(SkinOn())
+      CreateOrUpdateTextAnchored(GUI_PREFIX + "TimeTxt", TimeToString(TimeCurrent(), TIME_SECONDS), x + width - 48, y + 8, InpCountdownTextColor, 10, true, "Consolas", ANCHOR_RIGHT_UPPER);
+   else
+      CreateOrUpdateTextAnchored(GUI_PREFIX + "TimeTxt", TimeToString(TimeCurrent(), TIME_SECONDS), x + width - 40, y + 11, InpPanelMutedColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
    CreateOrUpdateButtonEx(GUI_PREFIX + "BtnMin", "-", x + width - 30, y + 8, 22, 20, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 10);
 
    //--- Account & Performance Data
@@ -2449,8 +2452,26 @@ void RenderDashboard()
       else
         { cell_bg = InpPanelBgColor; cell_border = C'40,45,60'; top_strip = C'68,75,92'; }
 
-      CreateOrUpdateRect(StringFormat("%sCell%d", GUI_PREFIX, i), cx, cy, cell_w, cell_h, cell_bg, cell_border);
-      CreateOrUpdateRect(StringFormat("%sTop%d", GUI_PREFIX, i), cx, cy, cell_w, 2, top_strip, top_strip);
+      string cell_key = "off";
+      if(st_label == "BUY")                       cell_key = "buy";
+      else if(st_label == "TRAIL")                cell_key = "trail";
+      else if(st_label == "BE")                   cell_key = "be";
+      else if(st_label == "SALV")                 cell_key = "salv";
+      else if(st_label == "SELL")                 cell_key = "sell";
+      else if(StringFind(st_label, "PEND") == 0)  cell_key = "pend";
+      else if(st_label == "WAIT")                 cell_key = "wait";
+
+      if(SkinOn() && cell_w == 118 && cell_h == 50)
+        {
+         SkinImage(StringFormat("%sCell%d", GUI_PREFIX, i), cx, cy, cell_w, cell_h,
+                   SkinPath("cell_" + cell_key));
+         ObjectDelete(0, StringFormat("%sTop%d", GUI_PREFIX, i));
+        }
+      else
+        {
+         CreateOrUpdateRect(StringFormat("%sCell%d", GUI_PREFIX, i), cx, cy, cell_w, cell_h, cell_bg, cell_border);
+         CreateOrUpdateRect(StringFormat("%sTop%d", GUI_PREFIX, i), cx, cy, cell_w, 2, top_strip, top_strip);
+        }
 
       string tf_name = TFToString(m_strategies[i].tf);
       CreateOrUpdateText(StringFormat("%sS%d_ID", GUI_PREFIX, i), StringFormat("S%d %s", m_strategies[i].id, tf_name), cx + 7, cy + 5, InpPanelTextColor, 8, true, "Consolas");
@@ -2499,7 +2520,7 @@ void RenderDashboard()
    color reset_bg = halted ? CLR_BTN_RST_HALT : CLR_BTN_RST_BG;
    color reset_fg = halted ? CLR_WHITE : CLR_POSITIVE;
    color reset_bd = halted ? CLR_NEON_RED : C'0,190,160';
-   string reset_lbl = halted ? "RESET HALT  ●  TRADE AGAIN" : "RESET HALT / RESUME";
+   string reset_lbl = halted ? "RESET HALT  |  TRADE AGAIN" : "RESET HALT / RESUME";
    CreateOrUpdateButtonEx(GUI_PREFIX + "BtnResetHalt",  reset_lbl, bx, btn_y3, big_w, bh, reset_bg, reset_fg, reset_bd, 8);
    CreateOrUpdateButtonEx(GUI_PREFIX + "BtnSaveReport", "SAVE HTML", bx + 2*(bw+gapb), btn_y3, bw, bh, CLR_BTN_BG, CLR_WARNING, C'120,86,10', 7);
    CreateOrUpdateButtonEx(GUI_PREFIX + "BtnRefresh",    "REFRESH",   bx + 3*(bw+gapb), btn_y3, bw, bh, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 7);
@@ -2529,8 +2550,24 @@ void DrawProgressBar(string prefix, int x, int y, int w, string label, double va
    CreateOrUpdateTextAnchored(prefix + "_Rem", StringFormat("REM %s", FormatCompactMoney(rem_money)), x + w, y, rem_clr, 8, (ratio >= 0.45 || safe_clr == CLR_POSITIVE), "Consolas", ANCHOR_RIGHT_UPPER);
 
    int bar_y = y + 15;
-   CreateOrUpdateRect(prefix + "_Track", x, bar_y, w, 7, CLR_TRACK_BG, CLR_BORDER);
    int fill_w = (int)MathMax(0, MathRound((double)(w - 2) * ratio));
+
+   if(SkinOn() && w == 366)
+     {
+      SkinImage(prefix + "_Track", x, bar_y - 1, 366, 9, SkinPath("bar_track"));
+      if(fill_w > 2)
+        {
+         string fcol = (safe_clr == CLR_POSITIVE) ? "green" : "blue";
+         if(ratio >= 0.75)      fcol = "red";
+         else if(ratio >= 0.45) fcol = "amber";
+         SkinImage(prefix + "_Fill", x + 2, bar_y + 1, fill_w + 2, 5, SkinPath("bar_fill_" + fcol));
+        }
+      else
+         ObjectDelete(0, prefix + "_Fill");
+      return;
+     }
+
+   CreateOrUpdateRect(prefix + "_Track", x, bar_y, w, 7, CLR_TRACK_BG, CLR_BORDER);
    if(fill_w > 0)
       CreateOrUpdateRect(prefix + "_Fill", x + 1, bar_y + 1, fill_w, 5, bar_clr, bar_clr);
    else
