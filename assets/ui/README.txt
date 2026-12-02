@@ -1,38 +1,30 @@
-GOLD X9 - UI SKIN PACK (BUILD 5.22)
+GOLD X9 - UI SKIN PACK (BUILD 5.23)
 ===================================
 
+IMPORTANT: MetaTrader 4 loads only **BMP** bitmaps for OBJ_BITMAP_LABEL.
+PNG files show up as EMPTY boxes - that is why this pack ships .bmp files.
+The ready-to-install .bmp files are in  assets/bmp/  (and inside the ZIP pack).
+
 INSTALL
-  1. Copy this whole folder to:   <terminal data>\MQL4\Images\GoldX9\
-     (MetaTrader 4 -> File -> Open Data Folder -> MQL4 -> Images -> New folder "GoldX9")
-  2. In the EA inputs set:  InpUseImageSkin = true
-  3. Restart the EA (change timeframe or re-attach) so the bitmaps load.
+  1. Copy every file from assets/bmp/ into:  <terminal data>\MQL4\Images\
+     (MetaTrader 4 -> File -> Open Data Folder -> MQL4 -> Images)
+     No sub-folder is needed - the EA looks in the Images root by default.
+  2. EA inputs:
+        InpUseImageSkin    = true
+        InpSkinFolder      = ""        (empty = Images root)
+        InpSkinExt         = ".bmp"
+        InpSkinButtonHover = true
+  3. Re-attach the EA / change timeframe so the bitmaps load.
 
-FILES
-  hud.png            402x600   left command panel background (header, cards,
-                               section titles, KPI labels baked in)
-  hud_halt.png       402x600   same, red border when the risk guard halts
-  hud_min.png        402x34    minimized left panel
-  hud_halt_min.png   402x34    minimized + halted (red)
-  pa.png             566x370   Profit Analyser panel incl. period analytics block
-  pa_short.png       566x250   Profit Analyser without the analytics block
-  pa_min.png         566x34    minimized Profit Analyser
-  eq.png             486x250   equity curve panel frame
-  eq_min.png         486x34    minimized equity panel
-  btn_<name>_n.png   normal button state
-  btn_<name>_h.png   hover state  (brighter + white rim)
-  btn_<name>_p.png   pressed state (darker + inset shadow)
-  btn_reset_halt_*   110x20  (minimized HUD), btn_reset_halt_resume_* / 
-                     btn_reset_halt_trade_again_*  179x22 (full HUD)
-  pill_all|today|hwm_*.png      equity filter pills (42/44/48 px wide)
+FILES (75 bitmaps)
+  hud.bmp / hud_halt.bmp            402x600  left command panel
+  hud_min.bmp / hud_halt_min.bmp    402x34   minimized
+  pa.bmp 566x370 / pa_short.bmp 566x250 / pa_min.bmp 566x34   Profit Analyser
+  eq.bmp 486x250 / eq_min.bmp 486x34                          equity panel
+  btn_<name>_n|h|p.bmp              normal / hover / pressed button states
+  btn_reset_halt*.bmp               reset-halt buttons (110x20 and 179x22)
+  pill_all|today|hwm_*.bmp          42/44/48 x 18 filter pills
 
-  Every image is OPAQUE and baked against the EA chart colour #131722 or the
-  card colour #111C2E, so MT4 renders it 1:1 without alpha problems.
-
-WHAT IS BAKED vs WHAT STAYS AS MQL4 TEXT
-  baked  : logo, panel frames, rounded corners, bevels, glows, card frames,
-           section titles, column headers, KPI labels, button captions
-  MQL4   : every changing number and status (balance, equity, floating P/L,
-           spreads, DD %, strategy state, daily rows, period analytics,
-           countdown, time) - drawn as OBJ_LABEL on top of the bitmaps.
-
-Regenerate everything with:  python3 tools/make_ui_assets.py
+  assets/ui/*.png  = same artwork as PNG (design sources / previews only).
+  Regenerate everything:  python3 tools/make_ui_assets.py  then re-run the
+  PNG->BMP conversion (see tools/make_bmp.py).

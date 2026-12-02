@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.22"
+#property version   "5.23"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.22 - 3D image skin (bitmap panels + 3-state buttons)"
+#property description "BUILD 5.23 - 3D image skin in native BMP (MT4-safe) + all 5.22 features"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -128,7 +128,8 @@ extern bool             InpPaShowPeriodStats   = true;           // Profit Analy
 extern bool             InpShowCandleCountdown = true;           // Candle Countdown Box (Solid Raised, Follows Current Candle)
 extern string           InpHeader0b            = "--- Image Skin (3D Bitmap UI) ---";
 extern bool             InpUseImageSkin        = false;          // Use Image Skin (copy assets to MQL4\Images\GoldX9 first)
-extern string           InpSkinFolder          = "GoldX9\\";      // Skin Folder inside MQL4\Images
+extern string           InpSkinFolder          = "";             // Sub-folder inside MQL4\Images ("" = Images root)
+extern string           InpSkinExt             = ".bmp";          // Skin File Format (.bmp is native for MT4)
 extern bool             InpSkinButtonHover     = true;           // Highlight Buttons on Mouse Hover
 extern color            InpCountdownBgColor    = C'20,24,36';    // Countdown Box Background
 extern color            InpCountdownTextColor  = C'0,230,200';   // Countdown Box Accent / Digits Color
@@ -545,12 +546,13 @@ int OnInit()
 
    ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, true);
    if(InpUseImageSkin)
-      Print("Gold X9 image skin ON -> ", InpSkinFolder,
-            "  (files must sit in <data>\\MQL4\\Images\\", InpSkinFolder, ")");
+      Print("Gold X9 image skin ON -> MQL4\\Images\\", InpSkinFolder,
+            " *", InpSkinExt, "   (expected files: hud", InpSkinExt, ", pa", InpSkinExt,
+            ", eq", InpSkinExt, ", btn_*", InpSkinExt, ")");
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Gold X9 EA MT4 v5.22 (Image Skin + Compound Ladder + Period Analytics + Candle Countdown) Initialized.");
+   Print("Gold X9 EA MT4 v5.23 (BMP Image Skin + Compound Ladder + Period Analytics + Candle Countdown) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2056,9 +2058,15 @@ bool SkinOn()
    return InpUseImageSkin;
   }
 
+//--- resolve an asset name to the actual file (MT4 bitmaps must be .bmp)
 string SkinPath(string file)
   {
-   return InpSkinFolder + file;
+   string base = file;
+   int p = StringFind(base, ".png");
+   if(p > 0) base = StringSubstr(base, 0, p);
+   p = StringFind(base, ".bmp");
+   if(p > 0) base = StringSubstr(base, 0, p);
+   return InpSkinFolder + base + InpSkinExt;
   }
 
 //--- one-time wipe of the vector HUD so bitmaps are built clean
