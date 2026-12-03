@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.24"
+#property version   "5.25"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.24 - rounded strategy tiles, 3D bars, title icons, clock pill"
+#property description "BUILD 5.25 - shared bottom line, tall PA, trail $, clock card, price-line countdown"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -203,6 +203,15 @@ extern double           InpMaxLossPerTradeUSD  = 14.0;           // Hard money s
 #define PA_FULL_H        (PA_SHORT_H + PA_AN_BLOCK_H + 12)
 #define PA_PERIODS       4
 
+//--- BUILD 5.25: one common bottom line for every panel (tile-asset layout)
+#define PA_HEAD_H        60        // profit analyser header slice
+#define PA_FOOT_H        190       // summary strip + analytics + footnote slice
+#define PA_BODY_TILE     96        // seam-free body tile height
+#define HUD_TOP_H        586       // main panel content slice
+#define HUD_BODY_TILE    96
+#define HUD_CAP_H        18
+#define LAYOUT_GAP       12
+
 #define CD_PREFIX        "GoldX9_CD_"
 #define SKIN_BTN_MAX     40
 
@@ -271,6 +280,21 @@ int               m_pp_hist              = -1;
 datetime          m_pp_day               = 0;
 int               m_last_chart_w         = 0;
 int               m_last_chart_h         = 0;
+
+//--- 5.25 shared layout (recomputed on every chart change)
+int               m_lay_bot             = 0;     // common bottom line of HUD / EQ / PA
+int               m_lay_hud_h           = 600;
+int               m_lay_eq_x            = 0;
+int               m_lay_eq_y            = 0;
+int               m_lay_pa_x            = 0;
+int               m_lay_pa_w            = PA_PANEL_W;
+int               m_lay_pa_h            = 0;
+int               m_lay_pa_rows         = 5;
+double            m_lay_pa_pitch        = 24.0;
+
+//--- 5.25 countdown card that rides the live price line
+double            m_cd_y                = -1.0;  // smoothed Y (px)
+int               m_cd_x                = -1;
 double            m_initial_daily_equity = 0.0;
 double            m_peak_equity          = 0.0;
 datetime          m_last_day_bar         = 0;
@@ -528,6 +552,8 @@ int OnInit()
 
    m_last_chart_w = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
    m_last_chart_h = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
+   m_lay_bot      = 0;                 // force the shared layout to be computed
+   LayoutRecalc();
 
    bool can_render = (!IsTesting() || IsVisualMode());
    if(can_render)
@@ -542,7 +568,7 @@ int OnInit()
      }
 
    if(!IsTesting() && !IsOptimization())
-      EventSetTimer(1);   // 1-second tick for the candle countdown box
+      EventSetMillisecondTimer(250);   // 4 Hz: smooth price-line countdown + hover states
 
    ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, true);
    if(InpUseImageSkin)
@@ -552,7 +578,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Gold X9 EA MT4 v5.24 (BMP Image Skin + Tiles/Bars/Icons + Compound Ladder + Analytics + Countdown) Initialized.");
+   Print("Gold X9 EA MT4 v5.25 (Shared Bottom Line + Tall Profit Analyser + Trail $ + Clock Card + Price-Line Countdown) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -664,13 +690,16 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
         {
          m_last_chart_w = cw;
          m_last_chart_h = ch;
+         LayoutRecalc();                  // BUILD 5.25: one layout for all three panels
+         m_cd_y = -1.0;                   // re-seat the countdown, no long glide
+         if(InpShowPanel)
+            RenderDashboard();
          if(InpShowProfitPanel)
             RenderProfitAnalyserPanel();
          if(InpShowEquityPanel)
             RenderEquityCurvePanel();
          RenderCandleCountdown();
-         if(InpShowProfitPanel || InpShowEquityPanel)
-            ChartRedraw(0);
+         ChartRedraw(0);
         }
       return;
      }
@@ -2231,6 +2260,101 @@ void SkinPressTick()
    ChartRedraw(0);
   }
 
+//+------------------------------------------------------------------+
+//| BUILD 5.25 - shared panel layout                                 |
+//| Main panel, equity curve and profit analyser all end on ONE line |
+//| (the chart bottom). Nothing can overlap or swap places on resize |
+//| or when the Strategy Tester window opens / closes.               |
+//+------------------------------------------------------------------+
+void LayoutRecalc()
+  {
+   int cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+   int ch = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
+   if(cw <= 0) cw = 1280;
+   if(ch <= 0) ch = 760;
+
+   //--- the common bottom line: chart bottom (margin input, default 0)
+   m_lay_bot = ch - InpEqPanelMarginY;
+   if(m_lay_bot < 360) m_lay_bot = ch;
+   if(m_lay_bot < 360) m_lay_bot = 360;
+
+   //--- main panel: width untouched (402), frame extended down to that line
+   m_lay_hud_h = m_lay_bot - InpPanelY;
+   if(m_lay_hud_h < HUD_TOP_H + HUD_CAP_H)
+      m_lay_hud_h = HUD_TOP_H + HUD_CAP_H;   // very short charts: keep the frame intact
+
+   //--- equity panel: untouched 486x250 card, bottom-left right after the HUD
+   int eqh = m_eq_minimized ? 34 : EQ_PANEL_H;
+   m_lay_eq_x = InpPanelX + 402 + LAYOUT_GAP;
+   m_lay_eq_y = m_lay_bot - eqh;
+   if(m_lay_eq_y < 0) m_lay_eq_y = 0;
+
+   //--- profit analyser: right column running down to the same bottom line
+   int pw = PA_PANEL_W;
+   int px = cw - pw - InpEqPanelMarginX;
+   int eq_right = m_lay_eq_x + EQ_PANEL_W;
+   if(px - eq_right < LAYOUT_GAP)              // narrow chart: keep the right edge, narrow the PA
+     {
+      pw = cw - InpEqPanelMarginX - eq_right - LAYOUT_GAP;
+      px = cw - InpEqPanelMarginX - pw;
+     }
+   m_lay_pa_x = px;
+   if(pw < 420)
+     {
+      m_lay_pa_w     = 0;
+      m_lay_pa_h     = 0;
+      m_lay_pa_rows  = 5;
+      m_lay_pa_pitch = 24.0;
+      return;
+     }
+   m_lay_pa_w = pw;
+   m_lay_pa_h = m_lay_bot - InpPaPanelY;
+   if(m_lay_pa_h < PA_HEAD_H + PA_FOOT_H + 72)
+      m_lay_pa_h = PA_HEAD_H + PA_FOOT_H + 72;
+
+   int rows_area = m_lay_pa_h - PA_HEAD_H - PA_FOOT_H;
+   int rows = rows_area / 24;
+   if(rows < 3)  rows = 3;
+   if(rows > 30) rows = 30;
+   m_lay_pa_rows  = rows;
+   m_lay_pa_pitch = (double)rows_area / (double)rows;
+  }
+
+//--- clock tint by trading session (server time)
+color SessionClockColor()
+  {
+   MqlDateTime t;
+   TimeToStruct(TimeCurrent(), t);
+   if(t.hour >= 0  && t.hour < 7)  return(C'56,189,248');   // Asia     - sky
+   if(t.hour >= 7  && t.hour < 12) return(C'34,211,238');   // London   - cyan
+   if(t.hour >= 12 && t.hour < 16) return(C'245,158,11');   // Overlap  - amber
+   if(t.hour >= 16 && t.hour < 21) return(C'139,92,246');   // New York - violet
+   return(C'148,163,184');                                  // closed   - slate
+  }
+
+//--- money currently locked in by the trailing stop of one strategy
+double GetStrategyTrailUSD(int idx)
+  {
+   int magic = (int)InpMagicNumber + m_strategies[idx].id;
+   double tv = MarketInfo(Symbol(), MODE_TICKVALUE);
+   double ts = MarketInfo(Symbol(), MODE_TICKSIZE);
+   if(ts <= 0.0) return(0.0);
+   double total = 0.0;
+   for(int i = 0; i < OrdersTotal(); i++)
+     {
+      if(!OrderSelect(i, SELECT_BY_POS, MODE_TRADES)) continue;
+      if(OrderSymbol() != Symbol() || OrderMagicNumber() != magic) continue;
+      int type = OrderType();
+      if(type > OP_SELL) continue;
+      double sl = OrderStopLoss();
+      if(sl <= 0.0) continue;
+      double dist = (type == OP_BUY) ? (Bid - sl) : (sl - Ask);
+      if(dist <= 0.0) continue;
+      total += dist / ts * tv * OrderLots();
+     }
+   return(total);
+  }
+
 void RenderDashboard()
   {
    int width = 402;
@@ -2244,6 +2368,7 @@ void RenderDashboard()
    //--- Minimized view
    if(m_panel_minimized)
      {
+      ObjectsDeleteAll(0, GUI_PREFIX + "Ext");     // BUILD 5.25: drop the extension block
       if(SkinOn())
         {
          SkinCleanOnce();
@@ -2275,13 +2400,29 @@ void RenderDashboard()
       return;
      }
 
-   int height = 600;
+   if(m_lay_hud_h < HUD_TOP_H) LayoutRecalc();
+   int height = m_lay_hud_h;
 
    //--- Main Panel Frame: Solid Raised + Neon Cyan Halo (Red when halted)
+   //--- BUILD 5.25: the frame runs to the shared bottom line -> top slice +
+   //--- seam-free body tiles + rounded cap (bitmaps are never stretched)
    if(SkinOn())
      {
       SkinCleanOnce();
-      SkinImage(GUI_PREFIX + "SkinBg", x, y, width, height, SkinPath(halted ? "hud_halt.png" : "hud.png"));
+      SkinImage(GUI_PREFIX + "SkinBg", x, y, width, HUD_TOP_H, SkinPath(halted ? "hud_halt_top" : "hud_top"));
+      int cap_y = y + height - HUD_CAP_H;
+      int by = y + HUD_TOP_H;
+      int t  = 0;
+      while(by < cap_y - 6 && t < 24)
+        {
+         int th = (int)MathMin((double)HUD_BODY_TILE, (double)(cap_y - by));
+         SkinImage(StringFormat("%sSkinBody%d", GUI_PREFIX, t), x, by, width, th, SkinPath("hud_body"));
+         by += th;
+         t++;
+        }
+      for(int z = t; z < 24; z++)
+         ObjectDelete(0, StringFormat("%sSkinBody%d", GUI_PREFIX, z));
+      SkinImage(GUI_PREFIX + "SkinCap", x, cap_y, width, HUD_CAP_H, SkinPath("hud_cap"));
       ObjectDelete(0, GUI_PREFIX + "Title");
       ObjectDelete(0, GUI_PREFIX + "ProBadge");
       ObjectDelete(0, GUI_PREFIX + "ProTxt");
@@ -2299,10 +2440,17 @@ void RenderDashboard()
       CreateOrUpdateText(GUI_PREFIX + "ProTxt", "PRO", x + 95, y + 11, CLR_WHITE, 8, true, "Segoe UI");
       CreateOrUpdateText(GUI_PREFIX + "StatusTxt", status_str, x + 136, y + 10, status_clr, 9, true, "Segoe UI");
      }
+   //--- Clock card (BUILD 5.25): date above, seconds below, tinted by session
    if(SkinOn())
-      CreateOrUpdateTextAnchored(GUI_PREFIX + "TimeTxt", TimeToString(TimeCurrent(), TIME_SECONDS), x + width - 48, y + 8, InpCountdownTextColor, 10, true, "Consolas", ANCHOR_RIGHT_UPPER);
+     {
+      CreateOrUpdateText(GUI_PREFIX + "DateTxt", TimeToString(TimeCurrent(), TIME_DATE), x + 270, y + 6, C'150,214,240', 7, false, "Consolas");
+      CreateOrUpdateText(GUI_PREFIX + "TimeTxt", TimeToString(TimeCurrent(), TIME_SECONDS), x + 270, y + 15, SessionClockColor(), 9, true, "Consolas");
+     }
    else
+     {
+      ObjectDelete(0, GUI_PREFIX + "DateTxt");
       CreateOrUpdateTextAnchored(GUI_PREFIX + "TimeTxt", TimeToString(TimeCurrent(), TIME_SECONDS), x + width - 40, y + 11, InpPanelMutedColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
+     }
    CreateOrUpdateButtonEx(GUI_PREFIX + "BtnMin", "-", x + width - 30, y + 8, 22, 20, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 10);
 
    //--- Account & Performance Data
@@ -2473,18 +2621,32 @@ void RenderDashboard()
          CreateOrUpdateRect(StringFormat("%sTop%d", GUI_PREFIX, i), cx, cy, cell_w, 2, top_strip, top_strip);
         }
 
+      //--- BUILD 5.25: full name "STRATEGY n" + timeframe chip on row 1,
+      //--- state word + money (TRAIL amount in $ when trailing) on row 2
       string tf_name = TFToString(m_strategies[i].tf);
-      CreateOrUpdateText(StringFormat("%sS%d_ID", GUI_PREFIX, i), StringFormat("S%d %s", m_strategies[i].id, tf_name), cx + 7, cy + 5, InpPanelTextColor, 8, true, "Consolas");
-      CreateOrUpdateText(StringFormat("%sS%d_ST", GUI_PREFIX, i), st_label, cx + 7, cy + 19, st_color, 8, true, "Segoe UI");
+      CreateOrUpdateText(StringFormat("%sS%d_ID", GUI_PREFIX, i), StringFormat("STRATEGY %d", i + 1), cx + 8, cy + 5, InpPanelTextColor, 7, true, "Segoe UI");
+      CreateOrUpdateTextAnchored(StringFormat("%sS%d_TF", GUI_PREFIX, i), tf_name, cx + 110, cy + 6, InpPanelMutedColor, 6, false, "Consolas", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateText(StringFormat("%sS%d_ST", GUI_PREFIX, i), st_label, cx + 8, cy + 19, st_color, 8, true, "Segoe UI");
 
       bool is_open = (st_label == "BUY" || st_label == "SELL" || st_label == "BE" || st_label == "TRAIL" || st_label == "SALV");
-      string pl_txt = is_open
-                      ? StringFormat("%s$%.2f", (strat_pl >= 0.0 ? "+" : "-"), MathAbs(strat_pl))
-                      : (StringFind(st_label, "PEND") == 0 ? "ARMED" : (st_label == "WAIT" ? "IDLE" : "OFF"));
-      color pl_clr = is_open
-                     ? ((strat_pl > 0.001) ? CLR_POSITIVE : (strat_pl < -0.001 ? CLR_NEGATIVE : InpPanelMutedColor))
-                     : InpPanelMutedColor;
-      CreateOrUpdateText(StringFormat("%sS%d_PL", GUI_PREFIX, i), pl_txt, cx + 7, cy + 34, pl_clr, 7, is_open, "Consolas");
+      string pl_txt;
+      color  pl_clr;
+      if(st_label == "TRAIL" || st_label == "BE")
+        {
+         double trl_usd = GetStrategyTrailUSD(i);
+         pl_txt = (trl_usd > 0.001) ? StringFormat("TRL $%.2f", trl_usd) : "TRL  --";
+         pl_clr = CLR_LIME;
+        }
+      else
+        {
+         pl_txt = is_open
+                  ? StringFormat("%s$%.2f", (strat_pl >= 0.0 ? "+" : "-"), MathAbs(strat_pl))
+                  : (StringFind(st_label, "PEND") == 0 ? "ARMED" : (st_label == "WAIT" ? "IDLE" : "OFF"));
+         pl_clr = is_open
+                  ? ((strat_pl > 0.001) ? CLR_POSITIVE : (strat_pl < -0.001 ? CLR_NEGATIVE : InpPanelMutedColor))
+                  : InpPanelMutedColor;
+        }
+      CreateOrUpdateText(StringFormat("%sS%d_PL", GUI_PREFIX, i), pl_txt, cx + 58, cy + 20, pl_clr, 7, is_open, "Consolas");
      }
 
    //--- Order Execution Bar
@@ -2532,6 +2694,80 @@ void RenderDashboard()
       lot_txt = StringFormat("LOT %.2f (L%d)", CurrentCompoundLot(), m_comp_level);
    CreateOrUpdateText(GUI_PREFIX + "FooterInfo", StringFormat("MAGIC: %d  |  %s  |  %s", InpMagicNumber, lot_txt, FreqToString(InpTradeFrequency)), x + 18, btn_y3 + 29, InpPanelMutedColor, 7, false, "Consolas");
    CreateOrUpdateTextAnchored(GUI_PREFIX + "FooterHalt", halt_info, x + width - 18, btn_y3 + 29, halted ? CLR_NEGATIVE : CLR_POSITIVE, 7, halted, "Consolas", ANCHOR_RIGHT_UPPER);
+
+   //--- BUILD 5.25: account/session block that fills the panel down to the shared bottom line
+   RenderHudExtension(x, y, width, height, halted);
+  }
+
+//+------------------------------------------------------------------+
+//| BUILD 5.25 - main panel extension (ACCOUNT & SESSION)            |
+//| Lives in the extra height so all three panels end on one line.   |
+//+------------------------------------------------------------------+
+void RenderHudExtension(int x, int y, int width, int height, bool halted)
+  {
+   int y0 = y + 590;
+   if(height < HUD_TOP_H + 90)
+     {
+      ObjectsDeleteAll(0, GUI_PREFIX + "Ext");
+      return;
+     }
+
+   CreateOrUpdateRect(GUI_PREFIX + "ExtDiv", x + 12, y0, width - 24, 1, C'28,44,68', C'28,44,68');
+   CreateOrUpdateText(GUI_PREFIX + "ExtTitle", "ACCOUNT & SESSION", x + 18, y0 + 14, CLR_CYAN, 8, true, "Segoe UI");
+
+   string srv = AccountServer();
+   if(StringLen(srv) > 26) srv = StringSubstr(srv, 0, 26);
+   string acct = StringFormat("%d  |  1:%d", AccountNumber(), AccountLeverage());
+   string sess = X9SessionName();
+   string btime = TimeToString(TimeCurrent(), TIME_DATE | TIME_SECONDS);
+   double spread_pts = (Point > 0.0) ? ((Ask - Bid) / Point) : 0.0;
+   string spr = StringFormat("%.0f / %.0f pts", spread_pts, InpMaxSpreadPoints);
+   string rmode = halted ? "HALTED" : (m_user_paused ? "PAUSED" : "GUARDED");
+   string rmode_v = StringFormat("%s  |  LOT %.2f FIXED", rmode, CurrentCompoundLot());
+   string state = halted ? "TRADING HALTED"
+                        : (m_user_paused ? "TRADING PAUSED"
+                                         : StringFormat("RUNNING  |  %d POS", CountTotalEAOpenPositions()));
+
+   string e_lbl[7];
+   string e_val[7];
+   color  e_clr[7];
+   e_lbl[0] = "SERVER";      e_val[0] = srv;      e_clr[0] = InpPanelTextColor;
+   e_lbl[1] = "ACCOUNT";     e_val[1] = acct;     e_clr[1] = InpPanelTextColor;
+   e_lbl[2] = "SESSION";     e_val[2] = sess;     e_clr[2] = SessionClockColor();
+   e_lbl[3] = "BROKER TIME"; e_val[3] = btime;    e_clr[3] = InpPanelTextColor;
+   e_lbl[4] = "SPREAD";      e_val[4] = spr;      e_clr[4] = (spread_pts > InpMaxSpreadPoints) ? CLR_NEGATIVE : InpPanelTextColor;
+   e_lbl[5] = "RISK MODE";   e_val[5] = rmode_v;  e_clr[5] = halted ? CLR_NEGATIVE : (m_user_paused ? CLR_WARNING : CLR_POSITIVE);
+   e_lbl[6] = "STATE";       e_val[6] = state;    e_clr[6] = halted ? CLR_NEGATIVE : (m_user_paused ? CLR_WARNING : CLR_POSITIVE);
+
+   int ry = y0 + 36;
+   for(int i = 0; i < 7; i++)
+     {
+      if(ry + 26 > y + height - 34)
+        {
+         ObjectDelete(0, StringFormat("%sExtL%d", GUI_PREFIX, i));
+         ObjectDelete(0, StringFormat("%sExtV%d", GUI_PREFIX, i));
+         ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, i));
+         continue;
+        }
+      CreateOrUpdateText(StringFormat("%sExtL%d", GUI_PREFIX, i), e_lbl[i], x + 18, ry, InpPanelMutedColor, 7, true, "Segoe UI");
+      CreateOrUpdateTextAnchored(StringFormat("%sExtV%d", GUI_PREFIX, i), e_val[i], x + width - 18, ry, e_clr[i], 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
+      CreateOrUpdateRect(StringFormat("%sExtD%d", GUI_PREFIX, i), x + 18, ry + 17, width - 36, 1, C'24,34,52', C'24,34,52');
+      ry += 26;
+     }
+
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.25", x + width / 2, y + height - 24, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+  }
+
+//--- trading session label for the account block
+string X9SessionName()
+  {
+   MqlDateTime t;
+   TimeToStruct(TimeCurrent(), t);
+   if(t.hour >= 0  && t.hour < 7)  return("ASIA  00:00-07:00");
+   if(t.hour >= 7  && t.hour < 12) return("LONDON  07:00-12:00");
+   if(t.hour >= 12 && t.hour < 16) return("OVERLAP  12:00-16:00");
+   if(t.hour >= 16 && t.hour < 21) return("NEW YORK  16:00-21:00");
+   return("CLOSED  QUIET HOURS");
   }
 
 //+------------------------------------------------------------------+
@@ -2721,8 +2957,12 @@ void RenderEquityCurvePanel()
 
    int ew = EQ_PANEL_W;
    int eh = m_eq_minimized ? 34 : EQ_PANEL_H;
-   int ex = chart_w - ew - InpEqPanelMarginX;
-   int ey = chart_h - eh - InpEqPanelMarginY;
+   //--- BUILD 5.25: 486x250 untouched, but anchored bottom-LEFT right after the
+   //--- main panel; its bottom edge lands on the shared bottom line.
+   if(m_lay_bot <= 0) LayoutRecalc();
+   int ex = m_lay_eq_x;
+   int ey = m_lay_eq_y;
+   if(ex + ew > chart_w) ex = chart_w - ew;
    if(ex < 0) ex = 0;
    if(ey < 0) ey = 0;
 
@@ -3725,16 +3965,16 @@ void RenderProfitAnalyserPanel()
    if(chart_w <= 0) chart_w = 1280;
    if(chart_h <= 0) chart_h = 760;
 
-   //--- Adaptive width: never collide with the Left Command HUD
-   int left_limit = (InpShowPanel) ? (InpPanelX + 402 + 12) : 12;
-   int pw = PA_PANEL_W;
-   int px = chart_w - pw - InpEqPanelMarginX;
-   if(px < left_limit)
-     {
-      pw = chart_w - InpEqPanelMarginX - left_limit;
-      px = left_limit;
-     }
-   if(pw < 420)
+   //--- BUILD 5.25: the analyser is the right column of the shared layout.
+   //--- It starts at the top of the chart and stops on the SAME bottom line as
+   //--- the main panel and the equity panel -> overlap is geometrically impossible.
+   if(m_lay_bot <= 0) LayoutRecalc();
+   int pw = m_lay_pa_w;
+   int px = m_lay_pa_x;
+   int py = InpPaPanelY;
+   if(py < 0) py = 0;
+
+   if(pw < 420 || m_lay_pa_h <= 0)
      {
       ObjectsDeleteAll(0, GUI_PA_PREFIX);
       return;
@@ -3742,13 +3982,11 @@ void RenderProfitAnalyserPanel()
 
    bool skin_pa = (InpUseImageSkin && pw == PA_PANEL_W);
 
-   int eq_h   = m_eq_minimized ? 34 : EQ_PANEL_H;
-   int eq_top = chart_h - eq_h - InpEqPanelMarginY;
-   int py     = InpPaPanelY;
-   if(py < 0) py = 0;
-
-   //--- Stay strictly above the equity widget with a 14px breathing gap
-   int avail = eq_top - 14 - py;
+   int ph    = m_lay_pa_h;
+   int rows  = m_lay_pa_rows;
+   double pitch = m_lay_pa_pitch;
+   int foot_y   = py + ph - PA_FOOT_H;
+   int avail    = ph;
 
    //--- Minimized title bar
    if(m_pa_minimized)
@@ -3758,6 +3996,8 @@ void RenderProfitAnalyserPanel()
          ObjectsDeleteAll(0, GUI_PA_PREFIX);
          return;
         }
+      ObjectsDeleteAll(0, GUI_PA_PREFIX + "SkinBody");
+      ObjectDelete(0, GUI_PA_PREFIX + "SkinFoot");
       if(skin_pa)
         {
          SkinCleanOnce();
@@ -3777,16 +4017,8 @@ void RenderProfitAnalyserPanel()
       return;
      }
 
-   //--- Fixed 5-row view: today on top, then the 4 previous trading days (no paging)
-   int  rows    = PA_ROWS_SHOWN;
-   int  base_ph = rows * 24 + 130;
-   bool stats_ok = (InpPaShowPeriodStats && avail >= base_ph + PA_AN_BLOCK_H + 12);
-   int  ph      = base_ph + (stats_ok ? PA_AN_BLOCK_H + 12 : 0);
-   if(avail < ph)
-     {
-      ObjectsDeleteAll(0, GUI_PA_PREFIX);
-      return;
-     }
+   //--- BUILD 5.25: no fixed 5 rows any more - as many days as the column holds
+   bool stats_ok = InpPaShowPeriodStats;
    if(stats_ok)
       BuildPeriodStats(false);
 
@@ -3794,7 +4026,19 @@ void RenderProfitAnalyserPanel()
    if(skin_pa)
      {
       SkinCleanOnce();
-      SkinImage(GUI_PA_PREFIX + "SkinBg", px, py, pw, ph, SkinPath(stats_ok ? "pa.png" : "pa_short.png"));
+      SkinImage(GUI_PA_PREFIX + "SkinBg", px, py, pw, PA_HEAD_H, SkinPath("pa_head"));
+      int by = py + PA_HEAD_H;
+      int t  = 0;
+      while(by < foot_y - 6 && t < 40)
+        {
+         int th = (int)MathMin((double)PA_BODY_TILE, (double)(foot_y - by));
+         SkinImage(StringFormat("%sSkinBody%d", GUI_PA_PREFIX, t), px, by, pw, th, SkinPath("pa_body"));
+         by += th;
+         t++;
+        }
+      for(int z = t; z < 40; z++)
+         ObjectDelete(0, StringFormat("%sSkinBody%d", GUI_PA_PREFIX, z));
+      SkinImage(GUI_PA_PREFIX + "SkinFoot", px, foot_y, pw, PA_FOOT_H, SkinPath("pa_foot"));
       ObjectDelete(0, GUI_PA_PREFIX + "Title");
       ObjectDelete(0, GUI_PA_PREFIX + "Sub");
      }
@@ -3806,8 +4050,9 @@ void RenderProfitAnalyserPanel()
 
       //--- Header
       CreateOrUpdateText(GUI_PA_PREFIX + "Title", "PROFIT ANALYSER", px + 12, py + 10, CLR_WHITE, 9, true, "Segoe UI");
-      CreateOrUpdateText(GUI_PA_PREFIX + "Sub", "LAST 5 TRADING DAYS | NEWEST FIRST", px + 12, py + 22, InpPanelMutedColor, 7, false, "Consolas");
      }
+   CreateOrUpdateText(GUI_PA_PREFIX + "Sub", StringFormat("LAST %d TRADING DAYS  |  NEWEST FIRST", rows),
+                      px + (skin_pa ? 33 : 12), py + (skin_pa ? 24 : 22), InpPanelMutedColor, 7, false, "Consolas");
    color hdr_tot_clr = (m_pa_total_profit >= 0.0) ? CLR_POSITIVE : CLR_NEGATIVE;
    CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "HdrTot", StringFormat("ALL TIME %s$%.2f (%+.2f%%)", (m_pa_total_profit >= 0.0 ? "+" : "-"), MathAbs(m_pa_total_profit), m_pa_total_gain_pct), px + pw - 42, py + 11, hdr_tot_clr, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
    CreateOrUpdateButtonEx(GUI_PA_PREFIX + "BtnPaMin", "-", px + pw - 30, py + 8, 22, 18, CLR_BTN_BG, InpPanelTextColor, CLR_NEON_VIO_MID, 9);
@@ -3835,7 +4080,7 @@ void RenderProfitAnalyserPanel()
      }
 
    //--- Daily rows: index 0 = current/newest day, index 1..4 = previous trading days
-   int row_y = py + 60;
+   int row_y = py + PA_HEAD_H;
    double d5_lots   = 0.0;
    double d5_profit = 0.0;
    int    d5_trades = 0;
@@ -3850,7 +4095,7 @@ void RenderProfitAnalyserPanel()
      {
       int idx = r;
       string row_prefix = StringFormat("%sRow%d", GUI_PA_PREFIX, r);
-      int ry = row_y + r * 24;
+      int ry = row_y + (int)MathRound((double)r * pitch);
 
       if(idx >= m_pa_day_count)
         {
@@ -3858,6 +4103,7 @@ void RenderProfitAnalyserPanel()
             CreateOrUpdateRect(row_prefix + "_Bg", cw_l, ry, cw_w, 22, InpPanelBgColor, C'32,38,54');
          else
             ObjectDelete(0, row_prefix + "_Bg");
+         ObjectDelete(0, row_prefix + "_Mark");
          CreateOrUpdateText(row_prefix + "_Txt", "-", px + 18, ry + 5, C'52,60,78', 8, false, "Consolas");
          ObjectDelete(0, row_prefix + "_Date");
          ObjectDelete(0, row_prefix + "_Lot");
@@ -3883,19 +4129,19 @@ void RenderProfitAnalyserPanel()
       d5_wins   += m_pa_days[idx].wins;
       d5_losses += m_pa_days[idx].losses;
 
-      if(!skin_pa)
+      if(skin_pa)
         {
-         CreateOrUpdateRect(row_prefix + "_Bg", cw_l, ry, cw_w, 22, row_bg, is_today ? CLR_NEON_VIO_MID : C'36,44,62');
-         if(is_today)
-            CreateOrUpdateRect(row_prefix + "_Mark", cw_l, ry, 2, 22, CLR_NEON_VIO, CLR_NEON_VIO);
-         else
-            ObjectDelete(0, row_prefix + "_Mark");
+         ObjectDelete(0, row_prefix + "_Bg");
+         SkinImage(row_prefix + "_Bg", cw_l, ry, cw_w, 22, SkinPath(is_today ? "pa_row_today" : "pa_row"));
         }
       else
         {
-         ObjectDelete(0, row_prefix + "_Bg");
-         ObjectDelete(0, row_prefix + "_Mark");
+         CreateOrUpdateRect(row_prefix + "_Bg", cw_l, ry, cw_w, 22, row_bg, is_today ? CLR_NEON_VIO_MID : C'36,44,62');
         }
+      if(is_today)
+         CreateOrUpdateRect(row_prefix + "_Mark", cw_l, ry, 2, 22, CLR_NEON_VIO, CLR_NEON_VIO);
+      else
+         ObjectDelete(0, row_prefix + "_Mark");
 
       CreateOrUpdateText(row_prefix + "_Date", PaDateString(m_pa_days[idx].day_id), px + 18, ry + 5, is_today ? CLR_WHITE : InpPanelTextColor, 8, is_today, "Consolas");
       CreateOrUpdateTextAnchored(row_prefix + "_Lot", StringFormat("%.2f", m_pa_days[idx].lots), cx_lot, ry + 5, InpPanelTextColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
@@ -3906,10 +4152,17 @@ void RenderProfitAnalyserPanel()
       CreateOrUpdateTextAnchored(row_prefix + "_Wr", StringFormat("%.0f%%", m_pa_days[idx].win_rate), cx_wr, ry + 5, wr_clr, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
      }
 
-   //--- 5-DAY SUMMARY STRIP: NET / TRADES / $ PER TRADE / W-R / LOT
-   int sum_y  = row_y + rows * 24 + 6;
+   //--- BUILD 5.25: wipe row objects left over from a taller panel
+   for(int rx = rows; rx < 31; rx++)
+     {
+      string rp = StringFormat("%sRow%d", GUI_PA_PREFIX, rx);
+      ObjectsDeleteAll(0, rp);
+     }
+
+   //--- SUMMARY STRIP: NET / TRADES / $ PER TRADE / W-R / LOT
+   int sum_y  = foot_y + 6;
    int sum_w  = pw - 20;
-   if(!skin_pa)
+   if(!skin_pa)   // the card itself is baked into pa_foot.bmp
       CreateOrUpdateRect(GUI_PA_PREFIX + "SumBg", cw_l, sum_y, sum_w, 40, CLR_CARD2, CLR_BORDER);
 
    int q_w = sum_w / 5;
@@ -3931,12 +4184,13 @@ void RenderProfitAnalyserPanel()
          if(q > 0)
             CreateOrUpdateRect(StringFormat("%sSumDiv%d", GUI_PA_PREFIX, q), qx, sum_y + 6, 1, 28, CLR_BORDER, CLR_BORDER);
         }
-      CreateOrUpdateText(GUI_PA_PREFIX + "SumL1", "5D NET",     cw_l + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
-      CreateOrUpdateText(GUI_PA_PREFIX + "SumL2", "5D TRADES",  cw_l + q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
-      CreateOrUpdateText(GUI_PA_PREFIX + "SumL3", "5D $/TRADE", cw_l + 2 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
-      CreateOrUpdateText(GUI_PA_PREFIX + "SumL4", "5D W/R",     cw_l + 3 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
-      CreateOrUpdateText(GUI_PA_PREFIX + "SumL5", "5D LOT",     cw_l + 4 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
      }
+   //--- BUILD 5.25: labels follow the real number of days on screen (5.24 was hard-coded 5D)
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumL1", StringFormat("%dD NET",     shown_days), cw_l + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumL2", StringFormat("%dD TRADES",  shown_days), cw_l + q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumL3", StringFormat("%dD $/TRADE", shown_days), cw_l + 2 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumL4", StringFormat("%dD W/R",     shown_days), cw_l + 3 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "SumL5", StringFormat("%dD LOT",     shown_days), cw_l + 4 * q_w + 10, sum_y + 5, InpPanelMutedColor, 7, true, "Segoe UI");
 
    CreateOrUpdateText(GUI_PA_PREFIX + "SumV1", PaSigned(d5_profit), cw_l + 10, sum_y + 19, d5_clr, 9, true, "Consolas");
    CreateOrUpdateText(GUI_PA_PREFIX + "SumV2", IntegerToString(d5_trades), cw_l + q_w + 10, sum_y + 19, CLR_WHITE, 9, true, "Consolas");
@@ -4065,18 +4319,17 @@ void RenderCandleCountdown()
    else
       left_txt = StringFormat("%02d:%02d", left / 60, left % 60);
 
-   double hi = iHigh(Symbol(), Period(), 0);
-   double lo = iLow(Symbol(), Period(), 0);
-   double pr = (hi + lo) / 2.0;
+   //--- BUILD 5.25: the card is glued to the LIVE PRICE LINE (Bid), not the candle body
+   double pr = Bid;
    if(pr <= 0.0)
-      pr = Bid;
-
-   int offs = (int)(period_s * 55 / 100);
-   if(offs < 1) offs = 1;
-   datetime tt = (datetime)((long)bt + (long)offs);
+     {
+      double hi = iHigh(Symbol(), Period(), 0);
+      double lo = iLow(Symbol(), Period(), 0);
+      pr = (hi + lo) / 2.0;
+     }
 
    int xs = 0, ys = 0;
-   if(!ChartTimePriceToXY(0, 0, tt, pr, xs, ys))
+   if(!ChartTimePriceToXY(0, 0, TimeCurrent(), pr, xs, ys))
      {
       ObjectsDeleteAll(0, CD_PREFIX);
       return;
@@ -4086,26 +4339,41 @@ void RenderCandleCountdown()
    int chart_h = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
    if(chart_w <= 0) chart_w = 1280;
    if(chart_h <= 0) chart_h = 760;
+   if(m_lay_bot <= 0) LayoutRecalc();
 
-   //--- Candle not visible on screen: nothing to follow
+   //--- price line is off screen: nothing to follow
    if(xs < 0 || xs > chart_w)
      {
       ObjectsDeleteAll(0, CD_PREFIX);
       return;
      }
 
-   int bw = (period_s >= 3600) ? 100 : 80;
+   int bw = 104;
    int bh = 30;
-   int bx = xs + 8;                       // right side of the live candle
-   int by = ys - bh / 2;                  // vertically centred on the candle body
 
-   //--- No free space on the right (price scale / chart edge): ride the left side instead
-   if(bx + bw > chart_w - 6)
-      bx = xs - bw - 8;
-   if(bx < 4)                     bx = 4;
-   if(bx + bw > chart_w - 4)      bx = chart_w - bw - 4;
-   if(by < 30)                    by = 30;
-   if(by > chart_h - bh - 6)      by = chart_h - bh - 6;
+   //--- keep the card inside the free chart strip: main panel on the left, PA on the right
+   int left_lim  = InpPanelX + 402 + 14;
+   int right_lim = (m_lay_pa_w >= 420) ? (m_lay_pa_x - 10) : (chart_w - 10);
+   if(right_lim < left_lim + bw + 8) right_lim = chart_w - 10;
+
+   int bx = xs + 10;                                   // right side of the live price
+   if(bx + bw > right_lim) bx = xs - bw - 10;          // no room -> left side
+   if(bx < left_lim) bx = left_lim;
+   if(bx + bw > right_lim) bx = right_lim - bw;
+   if(bx < 4) bx = 4;
+
+   //--- vertical: follow the price line, never cover the equity panel
+   int target = ys - bh / 2;
+   if(bx < m_lay_eq_x + EQ_PANEL_W + 8 && target + bh > m_lay_eq_y - 6)
+      target = m_lay_eq_y - bh - 6;
+   if(target < 34)                target = 34;
+   if(target > m_lay_bot - bh - 8) target = m_lay_bot - bh - 8;
+
+   //--- smooth interpolation so the card glides with the price instead of snapping
+   if(m_cd_y < -100.0) m_cd_y = (double)target;
+   m_cd_y += ((double)target - m_cd_y) * 0.45;
+   if(MathAbs((double)target - m_cd_y) < 0.6) m_cd_y = (double)target;
+   int by = (int)MathRound(m_cd_y);
 
    bool  hot = (left <= 60);
    color acc = hot ? CLR_NEGATIVE : InpCountdownTextColor;
@@ -4115,14 +4383,16 @@ void RenderCandleCountdown()
    CreateOrUpdateRect(CD_PREFIX + "Box",    bx, by, bw, bh, bg, acc);
    CreateOrUpdateRect(CD_PREFIX + "Top",    bx, by, bw, 2, acc, acc);
    CreateOrUpdateRect(CD_PREFIX + "Prog",   bx, by + bh - 3, 2, 3, acc, acc);
+   //--- price line marker: a short tick on the left edge of the card
+   CreateOrUpdateRect(CD_PREFIX + "Pin",    bx - 6, by + bh / 2 - 1, 6, 2, acc, acc);
 
    int prog_w = (int)MathRound((double)bw * (double)elapsed / (double)period_s);
    if(prog_w < 2)   prog_w = 2;
    if(prog_w > bw)  prog_w = bw;
    ObjectSetInteger(0, CD_PREFIX + "Prog", OBJPROP_XSIZE, prog_w);
 
-   CreateOrUpdateText(CD_PREFIX + "Per",  X9PeriodLabel(), bx + 6, by + 3,  InpPanelMutedColor, 7, true, "Consolas");
-   CreateOrUpdateText(CD_PREFIX + "Time", left_txt,        bx + 6, by + 12, acc, 9, true, "Consolas");
+   CreateOrUpdateText(CD_PREFIX + "Per",  X9PeriodLabel(), bx + 7, by + 4,  InpPanelMutedColor, 7, true, "Consolas");
+   CreateOrUpdateText(CD_PREFIX + "Time", left_txt,        bx + 7, by + 13, acc, 9, true, "Consolas");
   }
 
 //+------------------------------------------------------------------+
