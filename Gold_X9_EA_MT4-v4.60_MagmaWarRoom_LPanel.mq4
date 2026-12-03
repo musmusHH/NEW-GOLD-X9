@@ -2289,17 +2289,33 @@ void LayoutRecalc()
    m_lay_eq_y = m_lay_bot - eqh;
    if(m_lay_eq_y < 0) m_lay_eq_y = 0;
 
-   //--- profit analyser: right column running down to the same bottom line
+   //--- profit analyser: right column.  Three tiers so a 1366x768 laptop and a
+   //--- 1920x1080 desktop both get a sane picture, and never an overlap.
    int pw = PA_PANEL_W;
    int px = cw - pw - InpEqPanelMarginX;
    int eq_right = m_lay_eq_x + EQ_PANEL_W;
-   if(px - eq_right < LAYOUT_GAP)              // narrow chart: keep the right edge, narrow the PA
+   int pa_h = m_lay_bot - InpPaPanelY;
+
+   if(px - eq_right < LAYOUT_GAP)
      {
-      pw = cw - InpEqPanelMarginX - eq_right - LAYOUT_GAP;
-      px = cw - InpEqPanelMarginX - pw;
+      int narrow = cw - InpEqPanelMarginX - eq_right - LAYOUT_GAP;
+      if(narrow >= 420)                       // TIER B: narrow column, same bottom line
+        {
+         pw = narrow;
+         px = cw - InpEqPanelMarginX - pw;
+        }
+      else                                     // TIER C: too tight -> stack PA above the EQ card
+        {
+         pw = PA_PANEL_W;
+         if(pw > cw - InpEqPanelMarginX - m_lay_eq_x - LAYOUT_GAP)
+            pw = cw - InpEqPanelMarginX - m_lay_eq_x - LAYOUT_GAP;
+         px = cw - pw - InpEqPanelMarginX;
+         if(px < m_lay_eq_x) px = m_lay_eq_x;
+         pa_h = m_lay_eq_y - 10 - InpPaPanelY;
+        }
      }
    m_lay_pa_x = px;
-   if(pw < 420)
+   if(pw < 380)
      {
       m_lay_pa_w     = 0;
       m_lay_pa_h     = 0;
@@ -2308,9 +2324,9 @@ void LayoutRecalc()
       return;
      }
    m_lay_pa_w = pw;
-   m_lay_pa_h = m_lay_bot - InpPaPanelY;
-   if(m_lay_pa_h < PA_HEAD_H + PA_FOOT_H + 72)
-      m_lay_pa_h = PA_HEAD_H + PA_FOOT_H + 72;
+   m_lay_pa_h = pa_h;
+   if(m_lay_pa_h < PA_HEAD_H + PA_FOOT_H + 48)
+      m_lay_pa_h = PA_HEAD_H + PA_FOOT_H + 48;
 
    int rows_area = m_lay_pa_h - PA_HEAD_H - PA_FOOT_H;
    int rows = rows_area / 24;
@@ -2728,21 +2744,41 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
                         : (m_user_paused ? "TRADING PAUSED"
                                          : StringFormat("RUNNING  |  %d POS", CountTotalEAOpenPositions()));
 
-   string e_lbl[7];
-   string e_val[7];
-   color  e_clr[7];
-   e_lbl[0] = "SERVER";      e_val[0] = srv;      e_clr[0] = InpPanelTextColor;
-   e_lbl[1] = "ACCOUNT";     e_val[1] = acct;     e_clr[1] = InpPanelTextColor;
-   e_lbl[2] = "SESSION";     e_val[2] = sess;     e_clr[2] = SessionClockColor();
-   e_lbl[3] = "BROKER TIME"; e_val[3] = btime;    e_clr[3] = InpPanelTextColor;
-   e_lbl[4] = "SPREAD";      e_val[4] = spr;      e_clr[4] = (spread_pts > InpMaxSpreadPoints) ? CLR_NEGATIVE : InpPanelTextColor;
-   e_lbl[5] = "RISK MODE";   e_val[5] = rmode_v;  e_clr[5] = halted ? CLR_NEGATIVE : (m_user_paused ? CLR_WARNING : CLR_POSITIVE);
-   e_lbl[6] = "STATE";       e_val[6] = state;    e_clr[6] = halted ? CLR_NEGATIVE : (m_user_paused ? CLR_WARNING : CLR_POSITIVE);
+   //--- drawdown + performance lines (real numbers, no placeholders)
+   double dd_daily = (m_initial_daily_equity > 0.0) ? MathMax(0.0, ((m_initial_daily_equity - AccountEquity()) / m_initial_daily_equity) * 100.0) : 0.0;
+   double ref_pk   = MathMax(m_peak_equity, MathMax(AccountBalance(), AccountEquity()));
+   double dd_total = (ref_pk > 0.0) ? MathMax(0.0, ((ref_pk - AccountEquity()) / ref_pk) * 100.0) : 0.0;
+   double gp = 0.0, gl = 0.0;
+   int    wnn = 0, lss = 0;
+   GetAllTimeStats(gp, gl, wnn, lss);
+   double wr_all = (wnn + lss > 0) ? (100.0 * (double)wnn / (double)(wnn + lss)) : 0.0;
+   double pf_all = (gl > 0.001) ? (gp / gl) : (gp > 0.001 ? 9.99 : 0.0);
 
-   int ry = y0 + 36;
-   for(int i = 0; i < 7; i++)
+   string e_lbl[11];
+   string e_val[11];
+   color  e_clr[11];
+   e_lbl[0]  = "SERVER";      e_val[0]  = srv;                    e_clr[0]  = InpPanelTextColor;
+   e_lbl[1]  = "ACCOUNT";     e_val[1]  = acct;                   e_clr[1]  = InpPanelTextColor;
+   e_lbl[2]  = "SESSION";     e_val[2]  = sess;                   e_clr[2]  = SessionClockColor();
+   e_lbl[3]  = "BROKER TIME"; e_val[3]  = btime;                  e_clr[3]  = InpPanelTextColor;
+   e_lbl[4]  = "SPREAD";      e_val[4]  = spr;                    e_clr[4]  = (spread_pts > InpMaxSpreadPoints) ? CLR_NEGATIVE : InpPanelTextColor;
+   e_lbl[5]  = "DAILY DD";    e_val[5]  = StringFormat("%.2f%% / %.2f%%", dd_daily, InpMaxDailyDDPercent); e_clr[5] = (dd_daily >= InpMaxDailyDDPercent * 0.7) ? CLR_WARNING : CLR_POSITIVE;
+   e_lbl[6]  = "HWM DD";      e_val[6]  = StringFormat("%.2f%% / %.2f%%", dd_total, InpMaxTotalDDPercent); e_clr[6] = (dd_total >= InpMaxTotalDDPercent * 0.7) ? CLR_WARNING : CLR_POSITIVE;
+   e_lbl[7]  = "WIN RATE";    e_val[7]  = StringFormat("%.1f%%  (%d/%d)", wr_all, wnn, lss); e_clr[7] = (wr_all >= 50.0) ? CLR_POSITIVE : CLR_WARNING;
+   e_lbl[8]  = "PROFIT FACTOR"; e_val[8] = (pf_all > 0.0) ? StringFormat("%.2f", pf_all) : "-"; e_clr[8] = (pf_all >= 1.2) ? CLR_POSITIVE : ((pf_all >= 1.0) ? CLR_WARNING : CLR_NEGATIVE);
+   e_lbl[9]  = "RISK MODE";   e_val[9]  = rmode_v;                e_clr[9]  = halted ? CLR_NEGATIVE : (m_user_paused ? CLR_WARNING : CLR_POSITIVE);
+   e_lbl[10] = "STATE";       e_val[10] = state;                  e_clr[10] = halted ? CLR_NEGATIVE : (m_user_paused ? CLR_WARNING : CLR_POSITIVE);
+
+   //--- adaptive pitch so a tall 1080p panel is filled instead of half empty
+   int avail_h = (y + height - 40) - (y0 + 40);
+   int pitch_e = avail_h / 11;
+   if(pitch_e > 38) pitch_e = 38;
+   if(pitch_e < 26) pitch_e = 26;
+
+   int ry = y0 + 40;
+   for(int i = 0; i < 11; i++)
      {
-      if(ry + 26 > y + height - 34)
+      if(ry + pitch_e > y + height - 34)
         {
          ObjectDelete(0, StringFormat("%sExtL%d", GUI_PREFIX, i));
          ObjectDelete(0, StringFormat("%sExtV%d", GUI_PREFIX, i));
@@ -2752,7 +2788,14 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       CreateOrUpdateText(StringFormat("%sExtL%d", GUI_PREFIX, i), e_lbl[i], x + 18, ry, InpPanelMutedColor, 7, true, "Segoe UI");
       CreateOrUpdateTextAnchored(StringFormat("%sExtV%d", GUI_PREFIX, i), e_val[i], x + width - 18, ry, e_clr[i], 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
       CreateOrUpdateRect(StringFormat("%sExtD%d", GUI_PREFIX, i), x + 18, ry + 17, width - 36, 1, C'24,34,52', C'24,34,52');
-      ry += 26;
+      ry += pitch_e;
+     }
+   //--- clear rows left over from a taller panel
+   for(int rz = 11; rz < 14; rz++)
+     {
+      ObjectDelete(0, StringFormat("%sExtL%d", GUI_PREFIX, rz));
+      ObjectDelete(0, StringFormat("%sExtV%d", GUI_PREFIX, rz));
+      ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
    CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.25", x + width / 2, y + height - 24, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
@@ -4061,12 +4104,15 @@ void RenderProfitAnalyserPanel()
    int cw_l = px + 10;
    int cw_w = pw - 20;
    int colh_y = py + 38;
-   int cx_lot  = px + pw - 430;
-   int cx_trd  = px + pw - 372;
-   int cx_pt   = px + pw - 300;
-   int cx_pnl  = px + pw - 200;
-   int cx_gain = px + pw - 104;
-   int cx_wr   = px + pw - 14;
+   //--- BUILD 5.25: columns are proportional, so the analyser also works when
+   //--- a 1366x768 laptop forces it to narrow (tier B) instead of 566 px.
+   int cw2 = pw - 20;
+   int cx_lot  = px + 10 + (int)MathRound((double)cw2 * 0.23077);
+   int cx_trd  = px + 10 + (int)MathRound((double)cw2 * 0.33700);
+   int cx_pt   = px + 10 + (int)MathRound((double)cw2 * 0.46886);
+   int cx_pnl  = px + 10 + (int)MathRound((double)cw2 * 0.65201);
+   int cx_gain = px + 10 + (int)MathRound((double)cw2 * 0.82784);
+   int cx_wr   = px + 10 + (int)MathRound((double)cw2 * 0.99267);
    if(!skin_pa)
      {
       CreateOrUpdateRect(GUI_PA_PREFIX + "ColHdr", cw_l, colh_y, cw_w, 18, CLR_CARD2, CLR_BORDER);

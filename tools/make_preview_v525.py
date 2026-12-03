@@ -40,17 +40,36 @@ def stack(canvas, x, y, top, body, cap, total_h, tile=96):
     canvas.paste(img(cap), (x, cap_y))
 
 
-def main():
-    bot = H - 2                                  # m_lay_bot = chart_h - margin
+def layout(w, h):
+    """Mirror of LayoutRecalc() in the EA."""
+    bot = h - 2
     left = 402 + 12
     eq_x, eq_y = left, bot - EQ_H
-    pa_x = W - PA_W
-    hud_h = bot
+    eq_right = eq_x + EQ_W
+    pw = PA_W
+    px = w - pw
     pa_h = bot
+    if px - eq_right < 12:
+        narrow = w - eq_right - 12
+        if narrow >= 420:                  # tier B
+            pw = narrow
+            px = w - pw
+        else:                              # tier C: stack above the EQ card
+            pw = min(PA_W, w - eq_x - 12)
+            px = max(eq_x, w - pw)
+            pa_h = eq_y - 10
     rows_area = pa_h - PA_HEAD_H - PA_FOOT_H
     rows = min(30, max(3, rows_area // 24))
     pitch = rows_area / float(rows)
-    foot_y = pa_h - PA_FOOT_H
+    return bot, left, eq_x, eq_y, px, pw, pa_h, rows, pitch, pa_h - PA_FOOT_H
+
+
+def main(w=1600, h=900, name="v525_real_assets.png"):
+    global W, H
+    W, H = w, h
+    bot, left, eq_x, eq_y, pa_x, pa_w, pa_h, rows, pitch, foot_y = layout(W, H)
+    hud_h = bot
+    skin_pa = (pa_w == PA_W)
 
     canvas = Image.new("RGB", (W, H), M.CHART_BG)
     d = ImageDraw.Draw(canvas, "RGBA")
@@ -59,13 +78,40 @@ def main():
     stack(canvas, 0, 0, "hud_top.png", "hud_body.png", "hud_cap.png", hud_h)
     # ---- equity panel (untouched 486x250)
     canvas.paste(img("eq.png"), (eq_x, eq_y))
-    # ---- profit analyser
-    stack(canvas, pa_x, 0, "pa_head.png", "pa_body.png", "pa_foot.png", pa_h - PA_FOOT_H)
-    canvas.paste(img("pa_foot.png"), (pa_x, foot_y))
+    # ---- profit analyser (slices when full width, vector card when narrowed)
+    if skin_pa:
+        canvas.paste(img("pa_head.png"), (pa_x, 0))
+        by = PA_HEAD_H
+        body = img("pa_body.png")
+        while by < foot_y - 6:
+            th = min(PA_BODY_TILE, foot_y - by)
+            canvas.paste(body.crop((0, 0, body.width, th)), (pa_x, by))
+            by += th
+        canvas.paste(img("pa_foot.png"), (pa_x, foot_y))
+    else:
+        canvas.paste(M.panel_shell(pa_w, pa_h, accent=M.VIOLET), (pa_x, 0))
+        dd = ImageDraw.Draw(canvas, "RGBA")
+        dd.rectangle([pa_x + 3, 3, pa_x + pa_w - 3, 44], fill=(18, 22, 44))
+        dd.text((pa_x + 14, 10), "PROFIT ANALYSER", font=M.F(M.SANS_B, 12), fill=M.WHITE)
+        dd.rectangle([pa_x + 10, 38, pa_x + pa_w - 10, 56], fill=(28, 33, 58), outline=(58, 46, 96))
+        dd.rectangle([pa_x + 10, foot_y + 6, pa_x + pa_w - 10, foot_y + 46], fill=(26, 24, 56), outline=(76, 58, 130))
+        dd.rectangle([pa_x + 10, foot_y + 52, pa_x + pa_w - 10, foot_y + 160], fill=M.CARD_HI, outline=M.BORDER)
+        dd.rectangle([pa_x + 10, foot_y + 52, pa_x + pa_w - 10, foot_y + 54], fill=M.VIOLET)
 
+    cw2 = pa_w - 20
+    colfrac = (0.23077, 0.33700, 0.46886, 0.65201, 0.82784, 0.99267)
+    cols = [pa_x + 10 + int(round(cw2 * f)) for f in colfrac]
+    dd = ImageDraw.Draw(canvas, "RGBA")
     for r in range(rows):
         ry = PA_HEAD_H + int(round(r * pitch))
-        canvas.paste(img("pa_row_today.png" if r == 0 else "pa_row.png"), (pa_x + 10, ry))
+        if skin_pa:
+            canvas.paste(img("pa_row_today.png" if r == 0 else "pa_row.png"), (pa_x + 10, ry))
+        else:
+            dd.rectangle([pa_x + 10, ry, pa_x + pa_w - 10, ry + 22],
+                         fill=(30, 30, 62) if r == 0 else ((23, 30, 48) if r % 2 == 0 else (20, 26, 41)),
+                         outline=(120, 96, 210) if r == 0 else (36, 44, 64))
+        if r == 0:
+            dd.rectangle([pa_x + 10, ry, pa_x + 12, ry + 22], fill=M.VIOLET)
 
     # ---- text the EA prints on top (approximation of the MQL4 fonts)
     f_s = M.F(M.SANS_B, 8)
@@ -81,17 +127,20 @@ def main():
     d.text((18, y0 + 14), "ACCOUNT & SESSION", font=f_s, fill=M.CYAN)
     ext = [("SERVER", "GoldX9-Live 01"), ("ACCOUNT", "9182736  |  1:500"),
            ("SESSION", "LONDON  07:00-12:00"), ("BROKER TIME", "2026.11.29  14:32:08"),
-           ("SPREAD", "22 / 30 pts"), ("RISK MODE", "GUARDED  |  LOT 0.01 FIXED"),
+           ("SPREAD", "22 / 30 pts"), ("DAILY DD", "1.24% / 10.00%"),
+           ("HWM DD", "3.10% / 50.00%"), ("WIN RATE", "76.3%  (1431/444)"),
+           ("PROFIT FACTOR", "1.31"), ("RISK MODE", "GUARDED  |  LOT 0.01 FIXED"),
            ("STATE", "RUNNING  |  2 POS")]
-    ry = y0 + 36
+    pitch_e = max(26, min(38, ((hud_h - 40) - (y0 + 40)) // len(ext)))
+    ry = y0 + 40
     for lab, val in ext:
-        if ry + 26 > hud_h - 34:
+        if ry + pitch_e > hud_h - 34:
             break
         d.text((18, ry), lab, font=M.F(M.SANS_B, 7), fill=M.MUTED)
         vw = d.textlength(val, font=M.F(M.MONO_B, 8))
         d.text((384 - vw, ry), val, font=M.F(M.MONO_B, 8), fill=M.TXT)
         d.line([(18, ry + 17), (384, ry + 17)], fill=(24, 34, 52))
-        ry += 26
+        ry += pitch_e
     d.text((20, hud_h - 26), "GOLD X9  |  BUILD 5.25", font=M.F(M.MONO, 7), fill=(96, 110, 132))
 
     # PA subtitle + totals + footnote
@@ -99,12 +148,27 @@ def main():
     tw = d.textlength("ALL TIME +$1,948.83 (+974.42%)", font=M.F(M.MONO_B, 8))
     d.text((pa_x + PA_W - 42 - tw, 11), "ALL TIME +$1,948.83 (+974.42%)", font=M.F(M.MONO_B, 8), fill=M.GREEN)
     sum_y = foot_y + 6
-    q_w = (PA_W - 20) // 5
+    sum_w = pa_w - 20
+    q_w = sum_w // 5
     for i, lab in enumerate(("%dD NET" % rows, "%dD TRADES" % rows, "%dD $/TRADE" % rows,
                              "%dD W/R" % rows, "%dD LOT" % rows)):
         d.text((pa_x + 20 + i * q_w, sum_y + 5), lab, font=M.F(M.SANS_B, 7), fill=M.MUTED)
         d.text((pa_x + 20 + i * q_w, sum_y + 19), ("+$48.20", "62", "+$0.78", "71% 44W", "1.36")[i],
                font=M.F(M.MONO_B, 9), fill=M.GREEN if i in (0, 2, 3) else M.TXT)
+
+    if not skin_pa:
+        # vector header / column labels, exactly like the non-skin branch of the EA
+        colnames = ("DATE", "LOT", "TRADES", "$/TRADE", "PROFIT", "GAIN", "W/R")
+        d.text((pa_x + 18, 42), colnames[0], font=M.F(M.SANS_B, 7), fill=M.VIOLET)
+        for nm, cxx in zip(colnames[1:], cols):
+            d.text((cxx - d.textlength(nm, font=M.F(M.SANS_B, 7)), 42), nm, font=M.F(M.SANS_B, 7), fill=M.VIOLET)
+        d.text((pa_x + 20, foot_y + 58), "PERIOD ANALYTICS  (CLOSED EA TRADES)", font=M.F(M.SANS_B, 7), fill=M.VIOLET)
+        d.text((pa_x + 20, foot_y + 72), "PERIOD", font=M.F(M.SANS_B, 7), fill=M.MUTED)
+        for frac, nm in ((0.36, "NET"), (0.48, "TRADES"), (0.60, "W/L"), (0.70, "PF"), (0.82, "LONG/SHORT")):
+            x = pa_x + 10 + int(sum_w * frac)
+            d.text((x - d.textlength(nm, font=M.F(M.SANS_B, 7)), foot_y + 72), nm, font=M.F(M.SANS_B, 7), fill=M.MUTED)
+        d.text((pa_x + 10 + sum_w - 8 - d.textlength("MAX DD", font=M.F(M.SANS_B, 7)), foot_y + 72),
+               "MAX DD", font=M.F(M.SANS_B, 7), fill=M.MUTED)
     d.text((pa_x + 20, foot_y + 167), "SHOWING %d OF 68 TRADING DAYS  |  CLOSED EA TRADES" % rows,
            font=M.F(M.SANS_B, 7), fill=(146, 160, 182))
 
@@ -177,12 +241,13 @@ def main():
         tr = random.randint(7, 17)
         net = round(random.uniform(-2.6, 3.9) * tr, 2)
         d.text((pa_x + 28, ry), data[r % len(data)], font=fm, fill=M.TXT)
-        for cx, v, col in ((136, "%.2f" % lot, M.TXT), (194, str(tr), M.TXT),
-                           (266, ("+$%.2f" if net > 0 else "-$%.2f") % abs(net / tr), M.GREEN if net > 0 else M.RED),
-                           (366, ("+$%.2f" if net > 0 else "-$%.2f") % abs(net), M.GREEN if net > 0 else M.RED),
-                           (462, ("%+.2f%%" % (net / 21.0)), M.GREEN if net > 0 else M.RED),
-                           (552, "%d%%" % random.randint(44, 84), M.GREEN)):
-            d.text((pa_x + cx - d.textlength(v, font=fm), ry), v, font=fm, fill=col)
+        vals = [("%.2f" % lot, M.TXT), (str(tr), M.TXT),
+                (("+$%.2f" if net > 0 else "-$%.2f") % abs(net / tr), M.GREEN if net > 0 else M.RED),
+                (("+$%.2f" if net > 0 else "-$%.2f") % abs(net), M.GREEN if net > 0 else M.RED),
+                ("%+.2f%%" % (net / 21.0), M.GREEN if net > 0 else M.RED),
+                ("%d%%" % random.randint(44, 84), M.GREEN)]
+        for cx, (v, col) in zip(cols, vals):
+            d.text((cx - d.textlength(v, font=fm), ry), v, font=fm, fill=col)
 
     # ---- equity curve plot
     cx0, cy0, cw, ch = eq_x + 12, eq_y + 34, EQ_W - 24, 168
@@ -216,10 +281,13 @@ def main():
     d.text((bx + 7, by + 13), "07:42", font=M.F(M.MONO_B, 9), fill=(125, 231, 255))
 
     os.makedirs(BUILD, exist_ok=True)
-    out = os.path.join(BUILD, "v525_real_assets.png")
+    out = os.path.join(BUILD, name)
     canvas.save(out)
-    print("saved", out, canvas.size, "| rows", rows, "pitch %.2f" % pitch, "| foot_y", foot_y)
+    print("saved", out, canvas.size, "| PA %dx%d rows %d pitch %.2f | skin_pa %s"
+          % (pa_w, pa_h, rows, pitch, skin_pa))
 
 
 if __name__ == "__main__":
-    main()
+    main(1920, 1080, "v525_1920x1080.png")
+    main(1366, 768, "v525_1366x768.png")
+    main(1600, 900, "v525_real_assets.png")
