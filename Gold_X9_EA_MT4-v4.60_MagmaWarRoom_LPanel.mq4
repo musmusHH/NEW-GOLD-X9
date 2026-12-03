@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.27"
+#property version   "5.28"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.27 - no duplicated panels, one bottom line on any window size"
+#property description "BUILD 5.28 - clean compile: no uninitialized / unused variables"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -591,7 +591,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Gold X9 EA MT4 v5.27 (self-healing layout: one bottom line, no duplicated panels) Initialized.");
+   Print("Gold X9 EA MT4 v5.28 (clean compile, self-healing layout) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2831,22 +2831,15 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
    e_lbl[9]  = "RISK MODE";   e_val[9]  = rmode_v;                e_clr[9]  = halted ? CLR_NEGATIVE : (m_user_paused ? CLR_WARNING : CLR_POSITIVE);
    e_lbl[10] = "STATE";       e_val[10] = state;                  e_clr[10] = halted ? CLR_NEGATIVE : (m_user_paused ? CLR_WARNING : CLR_POSITIVE);
 
-   //--- priority: the risk numbers matter most, then the rest in natural order
-   int ord[11];
-   if(ext_n >= 11)
-     {
-      for(int o = 0; o < 11; o++) ord[o] = o;
-     }
-   else
-     {
-      int prio[11] = {5, 6, 10, 7, 8, 0, 1, 2, 3, 9, 4};   // DD, HWM DD, STATE, WR, PF, server...
-      for(int o2 = 0; o2 < 11; o2++) ord[o2] = prio[o2];
-     }
+   //--- priority: the risk numbers matter most, then the rest in natural order.
+   //--- (BUILD 5.28: no temporary index array - the compiler flagged it as
+   //--- "possible use of uninitialized variable")
+   int ext_prio[11] = {5, 6, 10, 7, 8, 0, 1, 2, 3, 9, 4};  // DD, HWM DD, STATE, WR, PF ...
 
    int ry = y0 + ext_title_h + 4;
    for(int i = 0; i < ext_n; i++)
      {
-      int k = ord[i];
+      int k = (ext_n >= 11) ? i : ext_prio[i];
       CreateOrUpdateText(StringFormat("%sExtL%d", GUI_PREFIX, i), e_lbl[k], x + 18, ry, InpPanelMutedColor, 7, true, "Segoe UI");
       CreateOrUpdateTextAnchored(StringFormat("%sExtV%d", GUI_PREFIX, i), e_val[k], x + width - 18, ry, e_clr[k], 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
       CreateOrUpdateRect(StringFormat("%sExtD%d", GUI_PREFIX, i), x + 18, ry + 17, width - 36, 1, C'24,34,52', C'24,34,52');
@@ -2860,7 +2853,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.27", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.28", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
