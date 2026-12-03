@@ -52,8 +52,14 @@ def draw_chart(bg, x0, y0, x1, y1, seed=11):
 
 
 # ------------------------------------------------------------------ HUD
-def draw_hud(bg, x, y, cells):
-    hud = Image.open(os.path.join(M.OUT, "hud.png")).convert("RGB")
+def draw_hud(bg, x, y, cells, h_total=None):
+    if h_total:                                  # same frame, bottom aligned with PA/EQ
+        bg.paste(M.panel_shell(402, h_total, accent=M.CYAN), (x, y))
+        M.rrect(bg, (5, 580, x + 397, y + h_total - 5), 14, (17, 27, 45), (9, 14, 25),
+                border=(28, 44, 68), bw=1, gloss=False)
+        hud = Image.open(os.path.join(M.OUT, "hud.png")).convert("RGB").crop((0, 0, 402, 586))
+    else:
+        hud = Image.open(os.path.join(M.OUT, "hud.png")).convert("RGB")
     bg.paste(hud, (x, y))
     d = ImageDraw.Draw(bg, "RGBA")
     monoB = F(MONO_B, 13); mono = F(MONO, 10); small = F(MONO, 9)
@@ -121,58 +127,97 @@ def draw_hud(bg, x, y, cells):
     tw = d.textlength("RISK GUARD ARMED", font=F(MONO_B, 9))
     d.text((x + 364 - tw, y + 569), "RISK GUARD ARMED", font=F(MONO_B, 9), fill=GREEN)
 
+    if not h_total:
+        return
+    # ---- extension: account / session block filling the space down to the common bottom line
+    y0 = y + 592
+    d.line([(x + 12, y0), (x + 390, y0)], fill=(28, 44, 68, 255))
+    M.icon(bg, (x + 16, y0 + 12), 13, M.CYAN, "shield")
+    dtext(d, (x + 34, y0 + 12), "ACCOUNT & SESSION", F(SANS_B, 10), TXT, tracking=1.0)
+    rows = [("SERVER", "GoldX9-Live 01", TXT),
+            ("ACCOUNT", "9182736  |  HEDGING", TXT),
+            ("SESSION", "LONDON  07:00-16:00", CYAN),
+            ("BROKER TIME", "2026.11.29  14:32:08", TXT),
+            ("SPREAD", "22 / 30 pts", TXT),
+            ("RISK MODE", "GUARDED  |  LOT 0.01 FIXED", GREEN),
+            ("STATE", "RUNNING  |  ARMED", GREEN)]
+    ry = y0 + 40
+    for lab, val, col in rows:
+        dtext(d, (x + 18, ry), lab, F(SANS_B, 8), MUTED, tracking=0.8)
+        vw = d.textlength(val, font=F(MONO_B, 9))
+        d.text((x + 384 - vw, ry - 1), val, font=F(MONO_B, 9), fill=col)
+        d.line([(x + 18, ry + 16), (x + 384, ry + 16)], fill=(24, 34, 52, 90))
+        ry += 26
+    build = "GOLD X9  |  BUILD 5.25"
+    bw = d.textlength(build, font=F(MONO, 8))
+    d.text((x + 201 - bw / 2, y + h_total - 24), build, font=F(MONO, 8), fill=(96, 110, 132))
+
 
 # ------------------------------------------------------------------ PA (tall)
 PA_W = 566
-def draw_pa(bg, x, y, rows=10, h=None):
+def draw_pa(bg, x, y, rows=10, h=None, w=None):
+    """Profit Analyser. Width/height are free: columns scale, rows stretch,
+    the bottom edge lands exactly on y+h so every panel shares one bottom line."""
+    w = w or PA_W
     h = h or (272 + rows * 24)
-    c = M.panel_shell(PA_W, h, accent=VIOLET)
+    sc = (w - 20) / float(PA_W - 20)
+
+    def CX(c):
+        return 10 + int((c - 10) * sc)
+
+    PAD_TOP = 60
+    strip_h, gap1, gap2, an_h, gap3, foot_h, pad_bot = 40, 6, 46, 108, 12, 16, 10
+    rows_area = h - PAD_TOP - (gap1 + strip_h + gap2 + an_h + gap3 + foot_h + pad_bot)
+    pitch = rows_area / float(rows)
+
+    c = M.panel_shell(w, h, accent=VIOLET)
     d = ImageDraw.Draw(c, "RGBA")
-    band = Image.new("RGB", (PA_W - 6, 40), (18, 22, 44))
-    c.paste(band, (3, 3), M.mask_rr((PA_W - 6, 40), 16))
-    d.line([(3, 43), (PA_W - 3, 43)], fill=(48, 36, 82, 255))
+    band = Image.new("RGB", (w - 6, 40), (18, 22, 44))
+    c.paste(band, (3, 3), M.mask_rr((w - 6, 40), 16))
+    d.line([(3, 43), (w - 3, 43)], fill=(48, 36, 82, 255))
     M.icon(c, (12, 8), 15, (167, 139, 250), "donut")
     dtext(d, (33, 9), "PROFIT ANALYSER", F(SANS_B, 13), M.WHITE, tracking=1.2)
     dtext(d, (33, 26), f"LAST {rows} TRADING DAYS  |  NEWEST FIRST", F(SANS, 8), MUTED, tracking=0.6)
 
     # column header
-    M.rrect(c, (10, 38, PA_W - 10, 56), 8, (28, 33, 58), (22, 27, 48), border=(58, 46, 96))
+    M.rrect(c, (10, 38, w - 10, 56), 8, (28, 33, 58), (22, 27, 48), border=(58, 46, 96))
     cols = [("DATE", 18, "l"), ("LOT", 136, "r"), ("TRADES", 194, "r"), ("$/TRADE", 266, "r"),
             ("PROFIT", 366, "r"), ("GAIN", 462, "r"), ("W/R", 552, "r")]
     for label, cx, al in cols:
         f = F(SANS_B, 8); tw = M.text_w(label, f, 0.7)
-        dtext(d, (10 + cx - tw if al == "r" else 10 + cx, 42), label, f, (167, 139, 250), tracking=0.7)
+        dtext(d, (CX(cx) - tw if al == "r" else CX(cx), 42), label, f, (167, 139, 250), tracking=0.7)
 
     for i in range(rows):
-        ry = 60 + i * 24
-        M.rrect(c, (10, ry, PA_W - 10, ry + 22), 7, CARD_HI if i % 2 == 0 else (21, 27, 43),
+        ry = int(PAD_TOP + i * pitch)
+        rh = int(pitch) - 2
+        M.rrect(c, (10, ry, w - 10, ry + rh), 7, CARD_HI if i % 2 == 0 else (21, 27, 43),
                 CARD if i % 2 == 0 else (18, 23, 38), border=(36, 42, 66), gloss=False)
 
-    sum_y = 60 + rows * 24 + 6
-    M.rrect(c, (10, sum_y, PA_W - 10, sum_y + 40), 10, (26, 24, 56), (19, 18, 42), border=(76, 58, 130))
-    q = (PA_W - 20) // 5
+    sum_y = int(PAD_TOP + rows * pitch + gap1)
+    M.rrect(c, (10, sum_y, w - 10, sum_y + strip_h), 10, (26, 24, 56), (19, 18, 42), border=(76, 58, 130))
+    q = (w - 20) // 5
     for i in range(1, 5):
         d.line([(10 + i * q, sum_y + 6), (10 + i * q, sum_y + 34)], fill=(66, 54, 110, 255))
-    an_y = sum_y + 46
-    M.rrect(c, (10, an_y, PA_W - 10, an_y + 108), 10, CARD_HI, CARD, border=BORDER)
-    d.rectangle([10, an_y, PA_W - 10, an_y + 2], fill=VIOLET)
+    an_y = sum_y + strip_h + gap2
+    M.rrect(c, (10, an_y, w - 10, an_y + an_h), 10, CARD_HI, CARD, border=BORDER)
+    d.rectangle([10, an_y, w - 10, an_y + 2], fill=VIOLET)
     M.icon(c, (18, an_y + 4), 12, (167, 139, 250), "bars")
     dtext(d, (34, an_y + 6), "PERIOD ANALYTICS  (CLOSED EA TRADES)", F(SANS_B, 8), VIOLET, tracking=0.8)
     for label, frac in (("NET", 0.36), ("TRADES", 0.48), ("W/L", 0.60), ("PF", 0.70),
                         ("LONG/SHORT", 0.82), ("MAX DD", 1.0)):
-        xx = 10 + ((PA_W - 20) - 8 if frac == 1.0 else int((PA_W - 20) * frac))
+        xx = 10 + ((w - 20) - 8 if frac == 1.0 else int((w - 20) * frac))
         f = F(SANS_B, 8)
         dtext(d, (xx - M.text_w(label, f), an_y + 20), label, f, MUTED, tracking=0.6)
     for i in range(4):
         yy = an_y + 34 + i * 17
-        M.rrect(c, (14, yy, PA_W - 14, yy + 16), 6, (20, 26, 42), (18, 24, 39), gloss=False)
+        M.rrect(c, (14, yy, w - 14, yy + 16), 6, (20, 26, 42), (18, 24, 39), gloss=False)
 
     bg.paste(c, (x, y))
     d = ImageDraw.Draw(bg, "RGBA")
 
     # values
     tw = d.textlength("ALL TIME +$1,948.83 (+974.42%)", font=F(MONO_B, 10))
-    d.text((x + PA_W - 42 - tw, 12), "ALL TIME +$1,948.83 (+974.42%)", font=F(MONO_B, 10), fill=GREEN)
+    d.text((x + w - 42 - tw, 12), "ALL TIME +$1,948.83 (+974.42%)", font=F(MONO_B, 10), fill=GREEN)
     mono = F(MONO, 10); monoB = F(MONO_B, 10)
     data = [("2026.11.27", "0.31", "14", "+$2.14", "+$29.96", "+1.42%", "79%"),
             ("2026.11.26", "0.29", "11", "-$1.62", "-$17.85", "-0.85%", "55%"),
@@ -184,11 +229,10 @@ def draw_pa(bg, x, y, rows=10, h=None):
             ("2026.11.18", "0.23", "10", "-$0.90", "-$9.00", "-0.42%", "60%"),
             ("2026.11.17", "0.22", "13", "+$1.83", "+$23.79", "+1.13%", "69%"),
             ("2026.11.14", "0.22", "7", "+$0.42", "+$2.94", "+0.14%", "57%")]
-    if rows > len(data):                         # keep filling the taller panel
-        random.seed(21)
-        y0, m0, d0 = 2026, 11, 13
+    if rows > len(data):
         import datetime
-        day = datetime.date(y0, m0, d0)
+        random.seed(21)
+        day = datetime.date(2026, 11, 13)
         lot = 0.22
         while len(data) < rows:
             day -= datetime.timedelta(days=1)
@@ -204,14 +248,14 @@ def draw_pa(bg, x, y, rows=10, h=None):
                          f"{sign}${abs(per):.2f}", f"{sign}${abs(net):.2f}",
                          f"{sign}{abs(gain):.2f}%", f"{random.randint(44, 84)}%"))
     for i, r in enumerate(data[:rows]):
-        yy = y + 63 + i * 24
+        yy = y + int(PAD_TOP + i * pitch + pitch / 2) - 7
         d.text((x + 28, yy), r[0], font=mono, fill=TXT)
         for cx, v, col in ((136, r[1], TXT), (194, r[2], TXT),
                            (266, r[3], GREEN if r[3][0] == "+" else RED),
                            (366, r[4], GREEN if r[4][0] == "+" else RED),
                            (462, r[5], GREEN if r[5][0] == "+" else RED),
                            (552, r[6], GREEN)):
-            d.text((x + cx - d.textlength(v, font=mono), yy), v, font=mono, fill=col)
+            d.text((x + CX(cx) - d.textlength(v, font=mono), yy), v, font=mono, fill=col)
     dh = str(rows)
     strip = [(dh + "D NET", "+$48.20", GREEN), (dh + "D TRADES", "62", TXT),
              (dh + "D $/TRADE", "+$0.78", GREEN), (dh + "D W/R", "71% 44W", GREEN),
@@ -224,17 +268,18 @@ def draw_pa(bg, x, y, rows=10, h=None):
                ("THIS WEEK", "+$62.10", "38", "28/10", "1.52", "21/17", "-$41.20"),
                ("THIS MONTH", "+$118.44", "96", "71/25", "1.38", "54/42", "-$88.65"),
                ("TOTAL", "+$1,948.83", "1875", "1431/444", "1.31", "1043/832", "-$202.93")]
-    for i, p in enumerate(periods):
+    for i, pr in enumerate(periods):
         yy = an_y + y + 36 + i * 17
-        d.text((x + 20, yy), p[0], font=F(SANS_B, 9), fill=TXT if i < 3 else M.WHITE)
-        for cx, v, col in zip((196, 262, 327, 382, 447, 538), p[1:],
+        d.text((x + 20, yy), pr[0], font=F(SANS_B, 9), fill=TXT if i < 3 else M.WHITE)
+        for cx, v, col in zip((196, 262, 327, 382, 447, 538), pr[1:],
                               (GREEN, TXT, GREEN, GREEN, TXT, RED)):
-            d.text((x + cx - d.textlength(v, font=F(MONO, 9)), yy), v, font=F(MONO, 9), fill=col)
-    d.text((x + 20, an_y + y + 112), f"SHOWING {rows} OF 68 TRADING DAYS  |  CLOSED EA TRADES",
+            d.text((x + CX(cx) - d.textlength(v, font=F(MONO, 9)), yy), v, font=F(MONO, 9), fill=col)
+    fy = an_y + y + an_h + gap3
+    d.text((x + 20, fy), f"SHOWING {rows} OF 68 TRADING DAYS  |  CLOSED EA TRADES",
            font=F(SANS_B, 8), fill=(146, 160, 182))
 
 
-# ------------------------------------------------------------------ EQ (bottom strip)
+# ------------------------------------------------------------------ EQ (486x250, size untouched)
 def draw_eq(bg, x, y, w, h=250):
     c = M.panel_shell(w, h, accent=GREEN)
     d = ImageDraw.Draw(c, "RGBA")
@@ -244,13 +289,10 @@ def draw_eq(bg, x, y, w, h=250):
     M.icon(c, (11, 11), 14, (52, 211, 153), "curve")
     dtext(d, (30, 12), "EQUITY CURVE", F(SANS_B, 12), M.WHITE, tracking=1.1)
     dtext(d, (146, 17), "CLOSED TRADES", F(SANS, 8), (120, 200, 170), tracking=0.7)
-    for i, lab in enumerate(("ALL", "TODAY", "HWM")):
-        pass
     M.rrect(c, (10, 30, w - 10, 204), 10, (20, 24, 36), (16, 20, 30), border=(28, 58, 50), gloss=False)
     M.rrect(c, (10, 210, w - 10, 240), 10, (18, 28, 44), (14, 22, 36), border=M.BORDER)
     bg.paste(c, (x, y))
 
-    # curve
     cx, cy, cw, ch = x + 12, y + 34, w - 24, 168
     dd = ImageDraw.Draw(bg, "RGBA")
     bg.paste(Image.new("RGB", (cw, ch), (20, 24, 36)), (cx, cy))
@@ -278,7 +320,7 @@ def draw_eq(bg, x, y, w, h=250):
         if i:
             dd.line([(x + 12 + i * colw, y + 215), (x + 12 + i * colw, y + 235)], fill=BORDER)
     for i, (lab, off, wd) in enumerate((("ALL", -178, 42), ("TODAY", -132, 44), ("HWM", -84, 48))):
-        bg.paste(Image.open(os.path.join(M.OUT, f"pill_{M.slug(lab)}_n.png")), (x + w - 10 + off + 10 - 168 + 168, y + 8))
+        bg.paste(Image.open(os.path.join(M.OUT, f"pill_{M.slug(lab)}_n.png")), (x + w - 10 + off, y + 8))
     bg.paste(Image.open(os.path.join(M.OUT, "btn_minus_n.png")), (x + w - 30, y + 8))
 
 
@@ -307,40 +349,40 @@ def draw_countdown(bg, price_xy, price_y, x_right, eq_box=None):
 # ------------------------------------------------------------------ compose
 def compose(W, H, path, label, small=False):
     bg = Image.new("RGB", (W, H), CHART_BG)
-    hud_w, hud_h = 402, 600          # MAIN PANEL - fixed size, never touched
-    eq_w, eq_h = 486, 250            # EQUITY PANEL - fixed size, never touched
-    pa_w = PA_W
+    hud_w = 402                      # MAIN PANEL  - size untouched (402 x 600 content)
+    eq_w, eq_h = 486, 250            # EQUITY PANEL - size untouched (486 x 250)
+    pa_w_max = PA_W                  # PROFIT ANALYSER keeps its 566 px width
+
+    BOT = H - 2                                  # <<< one common bottom line
     left = hud_w + 12
+    eq_x, eq_y = left, BOT - eq_h
+    eq_right = eq_x + eq_w
+    pa_w = min(pa_w_max, max(380, W - eq_right - 24))   # narrow chart: PA narrows, right edge fixed
     pa_x = W - pa_w
+    pa_h = BOT                                   # PA runs down to the same line
+    rows = max(3, min(26, int((pa_h - 298) // 24)))
 
-    # EQ: bottom-left, right after the main panel, original 486x250 size
-    eq_x, eq_y = left, H - eq_h
-    # PA: right column. Full height whenever it clears the EQ panel,
-    # otherwise it stops 10px above the EQ panel -> no overlap, ever.
-    pa_h = H - 10 if (pa_x - (eq_x + eq_w)) >= 12 else eq_y - 10
-    rows = max(3, min(22, int((pa_h - 272) // 24)))
-    pa_h = 272 + rows * 24
-
-    last = draw_chart(bg, left, 0, pa_x - 10, H, seed=5 if small else 11)
-    price_y = int(last[1]) if last else H // 2
+    last = draw_chart(bg, left, 0, pa_x - 10, BOT, seed=5 if small else 11)
+    price_y = int(last[1]) if last else BOT // 2
     last = (int(last[0]), price_y) if last else (left + 40, price_y)
 
     cells = [("buy", "+$1.24", None), ("wait", "", None), ("sell", "-$0.00", None),
              ("pend", "", None), ("be", "+$0.86", "TRL $0.86"), ("wait", "", None),
              ("trail", "+$1.42", "TRL $1.42"), ("buy", "+$0.64", None), ("off", "", None)]
 
-    draw_hud(bg, 0, 0, cells)
+    draw_hud(bg, 0, 0, cells, h_total=BOT)
     draw_eq(bg, eq_x, eq_y, eq_w, eq_h)
-    draw_pa(bg, pa_x, 0, rows=rows, h=pa_h)
+    draw_pa(bg, pa_x, 0, rows=rows, h=pa_h, w=pa_w)
     draw_countdown(bg, (last[0], 0), price_y, (left, pa_x - 10),
-                   eq_box=(eq_x, eq_y, eq_x + eq_w, H))
+                   eq_box=(eq_x, eq_y, eq_right, BOT))
 
     d = ImageDraw.Draw(bg, "RGBA")
     d.rectangle([0, H - 1, W, H - 1], fill=(40, 46, 60))
     bg.save(os.path.join(OUT, path))
-    print("saved", path, f"{W}x{H}", "-", label, f"| PA {pa_w}x{pa_h} rows={rows}")
+    print("saved", path, f"{W}x{H}", "-", label,
+          f"| bottom line y={BOT} | PA {pa_w}x{pa_h} rows={rows}")
 
 
 if __name__ == "__main__":
     compose(1600, 900, "layout_v525_full.png", "normal chart")
-    compose(1360, 820, "layout_v525_small.png", "tester open / chart narrowed")
+    compose(1500, 860, "layout_v525_small.png", "tester open / chart narrowed", small=True)
