@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.26"
+#property version   "5.27"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.26 - 14in laptop fit: analyser always shares the bottom line (tier A/B/C)"
+#property description "BUILD 5.27 - no duplicated panels, one bottom line on any window size"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -291,6 +291,11 @@ int               m_lay_pa_w            = PA_PANEL_W;
 int               m_lay_pa_h            = 0;
 int               m_lay_pa_rows         = 5;
 double            m_lay_pa_pitch        = 24.0;
+int               m_lay_cw             = 0;     // chart size the layout was built for
+int               m_lay_ch             = 0;
+string            m_sig_hud            = "";    // geometry signatures: a change
+string            m_sig_pa             = "";    // wipes the panel before redrawing
+string            m_sig_eq             = "";    // (kills stale / duplicated panels)
 
 //--- 5.25 countdown card that rides the live price line
 double            m_cd_y                = -1.0;  // smoothed Y (px)
@@ -518,6 +523,14 @@ int OnInit()
   {
    MathSrand((uint)(GetTickCount() + AccountNumber() + InpMagicNumber));
 
+   //--- BUILD 5.27: a .set / template saved by an older build can carry silly
+   //--- margins (e.g. 145 px).  Anything outside 0..60 is treated as 0 so the
+   //--- three panels can never end up off the shared bottom line again.
+   if(InpPanelX < 0 || InpPanelX > 60)                 InpPanelX = 0;
+   if(InpPanelY < 0 || InpPanelY > 60)                 InpPanelY = 0;
+   if(InpEqPanelMarginX < 0 || InpEqPanelMarginX > 60) InpEqPanelMarginX = 0;
+   if(InpEqPanelMarginY < 0 || InpEqPanelMarginY > 60) InpEqPanelMarginY = 0;
+
    if(!IsOptimization())
       Print("=== Gold X9 EA BUILD 5.19 loaded (compile-clean, filters + CSV export) ===");
 
@@ -578,7 +591,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Gold X9 EA MT4 v5.26 (1366x768 + 1920x1080 layout, analyser shares the bottom line, price-line countdown) Initialized.");
+   Print("Gold X9 EA MT4 v5.27 (self-healing layout: one bottom line, no duplicated panels) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2308,12 +2321,11 @@ void LayoutRecalc()
       px = cw - InpEqPanelMarginX - pw;
      }
    else
-     {                                          // TIER C: too tight -> stack PA above the EQ card
-      pw = PA_PANEL_W;
-      if(pw > cw - InpEqPanelMarginX - m_lay_eq_x - LAYOUT_GAP)
-         pw = cw - InpEqPanelMarginX - m_lay_eq_x - LAYOUT_GAP;
-      px = cw - pw - InpEqPanelMarginX;
-      if(px < m_lay_eq_x) px = m_lay_eq_x;
+     {                                          // TIER C: stack PA above the EQ card, full width
+      px = m_lay_eq_x;
+      pw = cw - InpEqPanelMarginX - px;
+      if(pw > 900) pw = 900;                    // keep it from looking stretched on ultra wide
+      if(pw < 300) pw = 300;
       pa_h = m_lay_eq_y - 10 - InpPaPanelY;
      }
    m_lay_pa_x = px;
@@ -2323,6 +2335,8 @@ void LayoutRecalc()
       m_lay_pa_h     = 0;
       m_lay_pa_rows  = 5;
       m_lay_pa_pitch = 24.0;
+      m_lay_cw = cw;
+      m_lay_ch = ch;
       return;
      }
    m_lay_pa_w = pw;
@@ -2338,6 +2352,19 @@ void LayoutRecalc()
    if(rows > 30) rows = 30;
    m_lay_pa_rows  = rows;
    m_lay_pa_pitch = (double)rows_area / (double)rows;
+   m_lay_cw = cw;
+   m_lay_ch = ch;
+  }
+
+//--- recompute the layout whenever the chart area really changed
+void LayoutEnsure()
+  {
+   int cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+   int ch = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
+   if(cw <= 0) cw = 1280;
+   if(ch <= 0) ch = 760;
+   if(m_lay_bot <= 0 || cw != m_lay_cw || ch != m_lay_ch)
+      LayoutRecalc();
   }
 
 //--- clock tint by trading session (server time)
@@ -2388,6 +2415,8 @@ void RenderDashboard()
    //--- Minimized view
    if(m_panel_minimized)
      {
+      ObjectsDeleteAll(0, GUI_PREFIX);             // wipe the full frame, then draw the bar
+      m_sig_hud = "";
       ObjectsDeleteAll(0, GUI_PREFIX + "Ext");     // BUILD 5.25: drop the extension block
       if(SkinOn())
         {
@@ -2420,8 +2449,19 @@ void RenderDashboard()
       return;
      }
 
-   if(m_lay_hud_h < HUD_TOP_H) LayoutRecalc();
+   LayoutEnsure();
    int height = m_lay_hud_h;
+   if(y + height > m_lay_bot) height = m_lay_bot - y;      // never past the shared bottom line
+   if(height < HUD_TOP_H) height = HUD_TOP_H;
+
+   //--- geometry signature: any resize wipes the frame first, so a stale
+   //--- (or duplicated) panel can never be left behind on the chart
+   string hud_sig = StringFormat("%d_%d_%d_%d_%d", x, y, width, height, halted ? 1 : 0);
+   if(hud_sig != m_sig_hud)
+     {
+      ObjectsDeleteAll(0, GUI_PREFIX);
+      m_sig_hud = hud_sig;
+     }
 
    //--- Main Panel Frame: Solid Raised + Neon Cyan Halo (Red when halted)
    //--- BUILD 5.25: the frame runs to the shared bottom line -> top slice +
@@ -2820,7 +2860,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.26", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.27", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
@@ -3024,12 +3064,19 @@ void RenderEquityCurvePanel()
    int eh = m_eq_minimized ? 34 : EQ_PANEL_H;
    //--- BUILD 5.25: 486x250 untouched, but anchored bottom-LEFT right after the
    //--- main panel; its bottom edge lands on the shared bottom line.
-   if(m_lay_bot <= 0) LayoutRecalc();
+   LayoutEnsure();
    int ex = m_lay_eq_x;
    int ey = m_lay_eq_y;
    if(ex + ew > chart_w) ex = chart_w - ew;
    if(ex < 0) ex = 0;
    if(ey < 0) ey = 0;
+   if(ey + eh > m_lay_bot) ey = m_lay_bot - eh;    // sit exactly on the shared bottom line
+   string eq_sig = StringFormat("%d_%d_%d_%d_%d", ex, ey, ew, eh, m_eq_minimized ? 1 : 0);
+   if(eq_sig != m_sig_eq)
+     {
+      ObjectsDeleteAll(0, GUI_EQ_PREFIX);
+      m_sig_eq = eq_sig;
+     }
 
    //--- Compute closed-trade performance stats
    double hist_gp = 0.0, hist_gl = 0.0;
@@ -4033,7 +4080,7 @@ void RenderProfitAnalyserPanel()
    //--- BUILD 5.25: the analyser is the right column of the shared layout.
    //--- It starts at the top of the chart and stops on the SAME bottom line as
    //--- the main panel and the equity panel -> overlap is geometrically impossible.
-   if(m_lay_bot <= 0) LayoutRecalc();
+   LayoutEnsure();
    int pw = m_lay_pa_w;
    int px = m_lay_pa_x;
    int py = InpPaPanelY;
@@ -4048,6 +4095,16 @@ void RenderProfitAnalyserPanel()
    bool skin_pa = (InpUseImageSkin && pw == PA_PANEL_W);
 
    int ph    = m_lay_pa_h;
+   if(py + ph > m_lay_bot)                        // never past the shared bottom line
+      ph = m_lay_bot - py;
+   //--- geometry signature: resize / tier change / skin switch wipes the panel
+   //--- first, otherwise an old (and differently sized) copy stays on screen
+   string pa_sig = StringFormat("%d_%d_%d_%d_%d_%d", px, py, pw, ph, skin_pa ? 1 : 0, m_pa_minimized ? 1 : 0);
+   if(pa_sig != m_sig_pa)
+     {
+      ObjectsDeleteAll(0, GUI_PA_PREFIX);
+      m_sig_pa = pa_sig;
+     }
    int rows  = m_lay_pa_rows;
    double pitch = m_lay_pa_pitch;
    int foot_y   = py + ph - PA_FOOT_H;
@@ -4409,7 +4466,7 @@ void RenderCandleCountdown()
    int chart_h = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
    if(chart_w <= 0) chart_w = 1280;
    if(chart_h <= 0) chart_h = 760;
-   if(m_lay_bot <= 0) LayoutRecalc();
+   LayoutEnsure();
 
    //--- price line is off screen: nothing to follow
    if(xs < 0 || xs > chart_w)
@@ -4422,8 +4479,17 @@ void RenderCandleCountdown()
    int bh = 34;
 
    //--- keep the card inside the free chart strip: main panel on the left, PA on the right
-   int left_lim  = InpPanelX + 402 + 14;
-   int right_lim = (m_lay_pa_w >= 340) ? (m_lay_pa_x - 10) : (chart_w - 10);
+   bool tier_c    = (m_lay_pa_w > 0 && m_lay_pa_x <= m_lay_eq_x + 4);
+   int left_lim   = InpPanelX + 402 + 14;
+   int right_lim  = chart_w - 10;
+   if(tier_c)
+     {
+      //--- analyser owns the whole top strip: use the free window right of the EQ card
+      left_lim = m_lay_eq_x + EQ_PANEL_W + 10;
+      if(left_lim + bw + 8 > chart_w) left_lim = InpPanelX + 402 + 14;
+     }
+   else if(m_lay_pa_w >= 340)
+      right_lim = m_lay_pa_x - 10;
    if(right_lim < left_lim + bw + 8) right_lim = chart_w - 10;
 
    //--- sit at the right edge of the free strip (the live price itself is often
@@ -4440,6 +4506,7 @@ void RenderCandleCountdown()
       target = m_lay_eq_y - bh - 6;
    if(target < 34)                target = 34;
    if(target > m_lay_bot - bh - 8) target = m_lay_bot - bh - 8;
+   if(tier_c && target < m_lay_pa_h + 8) target = m_lay_pa_h + 8;   // never hide under the analyser
 
    //--- smooth interpolation so the card glides with the price instead of snapping
    if(m_cd_y < -100.0) m_cd_y = (double)target;

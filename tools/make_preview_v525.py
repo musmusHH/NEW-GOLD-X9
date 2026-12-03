@@ -56,9 +56,9 @@ def layout(w, h):
     elif narrow >= 340:                    # tier B: narrow column, same bottom line
         pw = narrow
         px = w - pw
-    else:                                  # tier C: stack above the EQ card
-        pw = min(PA_W, w - eq_x - 12)
-        px = max(eq_x, w - pw)
+    else:                                  # tier C: stack above the EQ card, full width
+        px = eq_x
+        pw = max(300, min(900, w - px))
         pa_h = eq_y - 10
     rows_area = pa_h - PA_HEAD_H - PA_FOOT_H
     rows = min(30, max(3, rows_area // 24))
@@ -180,6 +180,20 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
             d.text((x - d.textlength(nm, font=M.F(M.SANS_B, 7)), foot_y + 72), nm, font=M.F(M.SANS_B, 7), fill=M.MUTED)
         d.text((pa_x + 10 + sum_w - 8 - d.textlength("MAX DD", font=M.F(M.SANS_B, 7)), foot_y + 72),
                "MAX DD", font=M.F(M.SANS_B, 7), fill=M.MUTED)
+        for i, (nm, net, tr, wl, pf, ls, dd2) in enumerate((
+                ("TODAY", "+$33.55", "8", "6/2", "1.76", "8/0", "-$37.40"),
+                ("THIS WEEK", "+$30.73", "31", "25/6", "1.27", "23/8", "-$63.29"),
+                ("THIS MONTH", "+$55.95", "21", "17/4", "1.82", "13/8", "-$58.35"),
+                ("TOTAL", "+$142.93", "50", "39/11", "2.12", "39/11", "-$63.29"))):
+            yy = foot_y + 72 + 16 + i * 17
+            d.text((pa_x + 20, yy), nm, font=M.F(M.MONO_B, 9), fill=M.TXT if nm != "TOTAL" else M.WHITE)
+            netc = M.GREEN if net.startswith("+") else M.RED
+            for frac, v2, col in ((0.36, net, netc), (0.48, tr, M.TXT),
+                                  (0.60, wl, M.TXT), (0.70, pf, M.TXT), (0.82, ls, (240, 200, 200))):
+                x = pa_x + 10 + int(sum_w * frac) - d.textlength(v2, font=M.F(M.MONO_B, 9))
+                d.text((x, yy), v2, font=M.F(M.MONO_B, 9), fill=col)
+            x = pa_x + 10 + sum_w - 8 - d.textlength(dd2, font=M.F(M.MONO_B, 9))
+            d.text((x, yy), dd2, font=M.F(M.MONO_B, 9), fill=M.RED)
     d.text((pa_x + 20, foot_y + 167), "SHOWING %d OF 68 TRADING DAYS  |  CLOSED EA TRADES" % rows,
            font=M.F(M.SANS_B, 7), fill=(146, 160, 182))
 
@@ -285,14 +299,25 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
         d.text((xx, eq_y + 213), lab, font=M.F(M.SANS_B, 7), fill=M.MUTED)
         d.text((xx, eq_y + 224), val, font=M.F(M.MONO_B, 9), fill=col)
 
-    # countdown card riding the price line
-    bx, by = 640, 420
-    d.rectangle([bx + 3, by + 3, bx + 107, by + 33], fill=(8, 10, 16))
-    d.rectangle([bx, by, bx + 104, by + 30], fill=(8, 22, 34), outline=(56, 189, 248))
-    d.rectangle([bx, by, bx + 104, by + 2], fill=(56, 189, 248))
-    d.rectangle([bx, by + 27, bx + 60, by + 30], fill=(56, 189, 248))
-    d.text((bx + 7, by + 4), "M15", font=M.F(M.MONO_B, 7), fill=(150, 214, 240))
-    d.text((bx + 7, by + 13), "07:42", font=M.F(M.MONO_B, 9), fill=(125, 231, 255))
+    # countdown card - same placement rules as RenderCandleCountdown
+    bw, bh = 118, 34
+    tier_c = pa_x <= eq_x + 4
+    left_lim = (eq_x + EQ_W + 10) if tier_c else (402 + 14)
+    right_lim = (pa_x - 10) if (pa_w >= 340 and not tier_c) else (W - 10)
+    if right_lim < left_lim + bw + 8:
+        right_lim = W - 10
+    bx = min(right_lim - bw, W - bw - 10)
+    if bx < left_lim:
+        bx = left_lim
+    by = (pa_h + 16) if tier_c else max(34, min(bot - bh - 30, 300))
+    if by + bh > bot - 8:
+        by = bot - bh - 8
+    d.rectangle([bx + 3, by + 3, bx + bw + 3, by + bh + 3], fill=(8, 10, 16))
+    d.rectangle([bx, by, bx + bw, by + bh], fill=(8, 22, 34), outline=(56, 189, 248))
+    d.rectangle([bx, by, bx + bw, by + 2], fill=(56, 189, 248))
+    d.rectangle([bx, by + bh - 3, bx + 48, by + bh], fill=(56, 189, 248))
+    d.text((bx + 8, by + 5), "M15 CLOSE", font=M.F(M.MONO_B, 7), fill=(150, 214, 240))
+    d.text((bx + 8, by + 16), "10:01", font=M.F(M.MONO_B, 10), fill=(125, 231, 255))
 
     os.makedirs(BUILD, exist_ok=True)
     out = os.path.join(BUILD, name)
@@ -302,7 +327,7 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
 
 
 if __name__ == "__main__":
-    main(1313, 609, "v526_1313x609.png")      # real chart area of a 1366x768 laptop
-    main(1366, 768, "v526_1366x768.png")      # same laptop, full window
-    main(1920, 1080, "v526_1920x1080.png")    # 1080p
-    main(1600, 900, "v526_1600x900.png")
+    main(1231, 776, "v527_1231x776.png")      # real chart area of a 1280x800 window
+    main(1313, 609, "v527_1313x609.png")      # real chart area of a 1366x768 laptop
+    main(1920, 1080, "v527_1920x1080.png")    # 1080p
+    main(1366, 768, "v527_1366x768.png")
