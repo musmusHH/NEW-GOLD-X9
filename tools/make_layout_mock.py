@@ -124,8 +124,8 @@ def draw_hud(bg, x, y, cells):
 
 # ------------------------------------------------------------------ PA (tall)
 PA_W = 566
-def draw_pa(bg, x, y, rows=10):
-    h = 272 + rows * 24
+def draw_pa(bg, x, y, rows=10, h=None):
+    h = h or (272 + rows * 24)
     c = M.panel_shell(PA_W, h, accent=VIOLET)
     d = ImageDraw.Draw(c, "RGBA")
     band = Image.new("RGB", (PA_W - 6, 40), (18, 22, 44))
@@ -184,6 +184,25 @@ def draw_pa(bg, x, y, rows=10):
             ("2026.11.18", "0.23", "10", "-$0.90", "-$9.00", "-0.42%", "60%"),
             ("2026.11.17", "0.22", "13", "+$1.83", "+$23.79", "+1.13%", "69%"),
             ("2026.11.14", "0.22", "7", "+$0.42", "+$2.94", "+0.14%", "57%")]
+    if rows > len(data):                         # keep filling the taller panel
+        random.seed(21)
+        y0, m0, d0 = 2026, 11, 13
+        import datetime
+        day = datetime.date(y0, m0, d0)
+        lot = 0.22
+        while len(data) < rows:
+            day -= datetime.timedelta(days=1)
+            if day.weekday() >= 5:
+                continue
+            tr = random.randint(5, 17)
+            per = round(random.uniform(-2.6, 3.9), 2)
+            net = round(per * tr, 2)
+            gain = round(net / 2100.0 * 100.0, 2)
+            lot = max(0.10, round(lot - 0.005, 3))
+            sign = "+" if net >= 0 else "-"
+            data.append((day.strftime("%Y.%m.%d"), f"{lot:.2f}", str(tr),
+                         f"{sign}${abs(per):.2f}", f"{sign}${abs(net):.2f}",
+                         f"{sign}{abs(gain):.2f}%", f"{random.randint(44, 84)}%"))
     for i, r in enumerate(data[:rows]):
         yy = y + 63 + i * 24
         d.text((x + 28, yy), r[0], font=mono, fill=TXT)
@@ -193,8 +212,10 @@ def draw_pa(bg, x, y, rows=10):
                            (462, r[5], GREEN if r[5][0] == "+" else RED),
                            (552, r[6], GREEN)):
             d.text((x + cx - d.textlength(v, font=mono), yy), v, font=mono, fill=col)
-    strip = [("5D NET", "+$48.20", GREEN), ("5D TRADES", "62", TXT), ("5D $/TRADE", "+$0.78", GREEN),
-             ("5D W/R", "71% 44W", GREEN), ("5D LOT", "1.36", TXT)]
+    dh = str(rows)
+    strip = [(dh + "D NET", "+$48.20", GREEN), (dh + "D TRADES", "62", TXT),
+             (dh + "D $/TRADE", "+$0.78", GREEN), (dh + "D W/R", "71% 44W", GREEN),
+             (dh + "D LOT", "1.36", TXT)]
     for i, (lab, val, col) in enumerate(strip):
         xx = x + 20 + i * q
         d.text((xx, sum_y + y + 5), lab, font=F(SANS_B, 8), fill=MUTED)
@@ -210,7 +231,7 @@ def draw_pa(bg, x, y, rows=10):
                               (GREEN, TXT, GREEN, GREEN, TXT, RED)):
             d.text((x + cx - d.textlength(v, font=F(MONO, 9)), yy), v, font=F(MONO, 9), fill=col)
     d.text((x + 20, an_y + y + 112), f"SHOWING {rows} OF 68 TRADING DAYS  |  CLOSED EA TRADES",
-           font=F(SANS, 7), fill=MUTED, spacing=0)
+           font=F(SANS_B, 8), fill=(146, 160, 182))
 
 
 # ------------------------------------------------------------------ EQ (bottom strip)
@@ -262,7 +283,7 @@ def draw_eq(bg, x, y, w, h=250):
 
 
 # ------------------------------------------------------------------ countdown
-def draw_countdown(bg, price_xy, price_y, x_right):
+def draw_countdown(bg, price_xy, price_y, x_right, eq_box=None):
     d = ImageDraw.Draw(bg, "RGBA")
     # current price line
     d.line([(x_right[0], price_y), (x_right[1], price_y)], fill=(56, 189, 248, 150), width=1)
@@ -270,6 +291,8 @@ def draw_countdown(bg, price_xy, price_y, x_right):
     bx = max(price_xy[0] + 10, x_right[0] + 8)
     bx = min(bx, x_right[1] - bw - 6)
     by = max(30, min(price_y - bh // 2, bg.height - bh - 40))
+    if eq_box and bx < eq_box[2] + 8 and by + bh > eq_box[1] - 8:
+        by = max(30, eq_box[1] - bh - 8)          # never sit on top of the EQ panel
     M.rrect(bg, (bx, by, bx + bw, by + bh), 9, (14, 34, 50), (8, 20, 30), border=(56, 189, 248), bw=2)
     d.rectangle([bx, by, bx + bw, by + 2], fill=(56, 189, 248))
     d.text((bx + 7, by + 4), "M15", font=F(MONO_B, 8), fill=(150, 214, 240))
@@ -284,38 +307,40 @@ def draw_countdown(bg, price_xy, price_y, x_right):
 # ------------------------------------------------------------------ compose
 def compose(W, H, path, label, small=False):
     bg = Image.new("RGB", (W, H), CHART_BG)
-    hud_w, pa_w = 402, PA_W
+    hud_w, hud_h = 402, 600          # MAIN PANEL - fixed size, never touched
+    eq_w, eq_h = 486, 250            # EQUITY PANEL - fixed size, never touched
+    pa_w = PA_W
     left = hud_w + 12
     pa_x = W - pa_w
-    eq_h = int(min(250, max(190, H - 420)))          # same rule as the EA
-    eq_y = H - eq_h
-    pa_h = eq_y - 10                                  # PA stops above the EQ strip
-    rows = max(3, min(12, int((pa_h - 272) // 24)))
+
+    # EQ: bottom-left, right after the main panel, original 486x250 size
+    eq_x, eq_y = left, H - eq_h
+    # PA: right column. Full height whenever it clears the EQ panel,
+    # otherwise it stops 10px above the EQ panel -> no overlap, ever.
+    pa_h = H - 10 if (pa_x - (eq_x + eq_w)) >= 12 else eq_y - 10
+    rows = max(3, min(22, int((pa_h - 272) // 24)))
     pa_h = 272 + rows * 24
 
-    last = draw_chart(bg, left, 0, pa_x - 10, H - 20 if small else H, seed=5 if small else 11)
+    last = draw_chart(bg, left, 0, pa_x - 10, H, seed=5 if small else 11)
     price_y = int(last[1]) if last else H // 2
-    last = (int(last[0]), price_y) if last else (W // 2, price_y)
+    last = (int(last[0]), price_y) if last else (left + 40, price_y)
 
     cells = [("buy", "+$1.24", None), ("wait", "", None), ("sell", "-$0.00", None),
              ("pend", "", None), ("be", "+$0.86", "TRL $0.86"), ("wait", "", None),
              ("trail", "+$1.42", "TRL $1.42"), ("buy", "+$0.64", None), ("off", "", None)]
-    if small:
-        cells = [("buy", "+$1.24", None), ("wait", "", None), ("sell", "-$0.00", None),
-                 ("pend", "", None), ("be", "+$0.86", "TRL $0.86"), ("wait", "", None),
-                 ("trail", "+$1.42", "TRL $1.42"), ("buy", "+$0.64", None), ("off", "", None)]
 
     draw_hud(bg, 0, 0, cells)
-    draw_eq(bg, left, eq_y, W - left - 2, eq_h)
-    draw_pa(bg, pa_x, 0, rows=rows)
-    draw_countdown(bg, (last[0] if last else W // 2, 0), price_y, (left, pa_x - 10))
+    draw_eq(bg, eq_x, eq_y, eq_w, eq_h)
+    draw_pa(bg, pa_x, 0, rows=rows, h=pa_h)
+    draw_countdown(bg, (last[0], 0), price_y, (left, pa_x - 10),
+                   eq_box=(eq_x, eq_y, eq_x + eq_w, H))
 
     d = ImageDraw.Draw(bg, "RGBA")
     d.rectangle([0, H - 1, W, H - 1], fill=(40, 46, 60))
     bg.save(os.path.join(OUT, path))
-    print("saved", path, f"{W}x{H}", "-", label)
+    print("saved", path, f"{W}x{H}", "-", label, f"| PA {pa_w}x{pa_h} rows={rows}")
 
 
 if __name__ == "__main__":
-    compose(1360, 820, "layout_v525_full.png", "normal chart")
-    compose(1180, 700, "layout_v525_small.png", "tester open / chart narrowed")
+    compose(1600, 900, "layout_v525_full.png", "normal chart")
+    compose(1360, 820, "layout_v525_small.png", "tester open / chart narrowed")
