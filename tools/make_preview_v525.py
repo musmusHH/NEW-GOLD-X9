@@ -49,22 +49,24 @@ def layout(w, h):
     pw = PA_W
     px = w - pw
     pa_h = bot
-    if px - eq_right < 12:
-        narrow = w - eq_right - 12
-        if narrow >= 420:                  # tier B
-            pw = narrow
-            px = w - pw
-        else:                              # tier C: stack above the EQ card
-            pw = min(PA_W, w - eq_x - 12)
-            px = max(eq_x, w - pw)
-            pa_h = eq_y - 10
+    narrow = w - eq_right - 12
+    if narrow >= PA_W:                     # tier A: full 566 column
+        pw = PA_W
+        px = w - pw
+    elif narrow >= 340:                    # tier B: narrow column, same bottom line
+        pw = narrow
+        px = w - pw
+    else:                                  # tier C: stack above the EQ card
+        pw = min(PA_W, w - eq_x - 12)
+        px = max(eq_x, w - pw)
+        pa_h = eq_y - 10
     rows_area = pa_h - PA_HEAD_H - PA_FOOT_H
     rows = min(30, max(3, rows_area // 24))
     pitch = rows_area / float(rows)
     return bot, left, eq_x, eq_y, px, pw, pa_h, rows, pitch, pa_h - PA_FOOT_H
 
 
-def main(w=1600, h=900, name="v525_real_assets.png"):
+def main(w=1600, h=900, name="v526_1600x900.png"):
     global W, H
     W, H = w, h
     bot, left, eq_x, eq_y, pa_x, pa_w, pa_h, rows, pitch, foot_y = layout(W, H)
@@ -123,30 +125,38 @@ def main(w=1600, h=900, name="v525_real_assets.png"):
 
     # account & session block
     y0 = 590
-    d.line([(12, y0), (390, y0)], fill=(28, 44, 68))
-    d.text((18, y0 + 14), "ACCOUNT & SESSION", font=f_s, fill=M.CYAN)
     ext = [("SERVER", "GoldX9-Live 01"), ("ACCOUNT", "9182736  |  1:500"),
            ("SESSION", "LONDON  07:00-12:00"), ("BROKER TIME", "2026.11.29  14:32:08"),
            ("SPREAD", "22 / 30 pts"), ("DAILY DD", "1.24% / 10.00%"),
            ("HWM DD", "3.10% / 50.00%"), ("WIN RATE", "76.3%  (1431/444)"),
            ("PROFIT FACTOR", "1.31"), ("RISK MODE", "GUARDED  |  LOT 0.01 FIXED"),
            ("STATE", "RUNNING  |  2 POS")]
-    pitch_e = max(26, min(38, ((hud_h - 40) - (y0 + 40)) // len(ext)))
-    ry = y0 + 40
-    for lab, val in ext:
-        if ry + pitch_e > hud_h - 34:
-            break
-        d.text((18, ry), lab, font=M.F(M.SANS_B, 7), fill=M.MUTED)
-        vw = d.textlength(val, font=M.F(M.MONO_B, 8))
-        d.text((384 - vw, ry), val, font=M.F(M.MONO_B, 8), fill=M.TXT)
-        d.line([(18, ry + 17), (384, ry + 17)], fill=(24, 34, 52))
-        ry += pitch_e
-    d.text((20, hud_h - 26), "GOLD X9  |  BUILD 5.25", font=M.F(M.MONO, 7), fill=(96, 110, 132))
+    ext_bottom = hud_h - HUD_CAP_H - 8
+    ext_top = y0 + 0
+    ext_avail = ext_bottom - ext_top
+    if ext_avail >= 34:
+        d.line([(12, y0), (390, y0)], fill=(28, 44, 68))
+        title_h = 22 if ext_avail >= 92 else 0
+        area = ext_avail - title_h
+        n = max(1, min(11, area // 24))
+        pitch_e = max(20, min(40, area // n))
+        order = list(range(11)) if n >= 11 else [5, 6, 10, 7, 8, 0, 1, 2, 3, 9, 4]
+        if title_h:
+            d.text((18, ext_top + 8), "ACCOUNT & SESSION", font=M.F(M.SANS_B, 8), fill=M.CYAN)
+        ry = ext_top + title_h + 4
+        for i in range(n):
+            lab, val = ext[order[i]]
+            d.text((18, ry), lab, font=M.F(M.SANS_B, 7), fill=M.MUTED)
+            vw = d.textlength(val, font=M.F(M.MONO_B, 8))
+            d.text((384 - vw, ry), val, font=M.F(M.MONO_B, 8), fill=M.TXT)
+            d.line([(18, ry + 17), (384, ry + 17)], fill=(24, 34, 52))
+            ry += pitch_e
+    d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.26", font=M.F(M.MONO, 7), fill=(96, 110, 132))
 
     # PA subtitle + totals + footnote
     d.text((pa_x + 33, 24), "LAST %d TRADING DAYS  |  NEWEST FIRST" % rows, font=M.F(M.SANS, 8), fill=M.MUTED)
     tw = d.textlength("ALL TIME +$1,948.83 (+974.42%)", font=M.F(M.MONO_B, 8))
-    d.text((pa_x + PA_W - 42 - tw, 11), "ALL TIME +$1,948.83 (+974.42%)", font=M.F(M.MONO_B, 8), fill=M.GREEN)
+    d.text((pa_x + pa_w - 42 - tw, 11), "ALL TIME +$1,948.83 (+974.42%)", font=M.F(M.MONO_B, 8), fill=M.GREEN)
     sum_y = foot_y + 6
     sum_w = pa_w - 20
     q_w = sum_w // 5
@@ -164,7 +174,8 @@ def main(w=1600, h=900, name="v525_real_assets.png"):
             d.text((cxx - d.textlength(nm, font=M.F(M.SANS_B, 7)), 42), nm, font=M.F(M.SANS_B, 7), fill=M.VIOLET)
         d.text((pa_x + 20, foot_y + 58), "PERIOD ANALYTICS  (CLOSED EA TRADES)", font=M.F(M.SANS_B, 7), fill=M.VIOLET)
         d.text((pa_x + 20, foot_y + 72), "PERIOD", font=M.F(M.SANS_B, 7), fill=M.MUTED)
-        for frac, nm in ((0.36, "NET"), (0.48, "TRADES"), (0.60, "W/L"), (0.70, "PF"), (0.82, "LONG/SHORT")):
+        ls_nm = "L/S" if sum_w < 470 else "LONG/SHORT"
+        for frac, nm in ((0.36, "NET"), (0.48, "TRADES"), (0.60, "W/L"), (0.70, "PF"), (0.82, ls_nm)):
             x = pa_x + 10 + int(sum_w * frac)
             d.text((x - d.textlength(nm, font=M.F(M.SANS_B, 7)), foot_y + 72), nm, font=M.F(M.SANS_B, 7), fill=M.MUTED)
         d.text((pa_x + 10 + sum_w - 8 - d.textlength("MAX DD", font=M.F(M.SANS_B, 7)), foot_y + 72),
@@ -240,7 +251,10 @@ def main(w=1600, h=900, name="v525_real_assets.png"):
         lot = 0.31 - r * 0.008
         tr = random.randint(7, 17)
         net = round(random.uniform(-2.6, 3.9) * tr, 2)
-        d.text((pa_x + 28, ry), data[r % len(data)], font=fm, fill=M.TXT)
+        dtext = data[r % len(data)]
+        if pa_w < 470:
+            dtext = dtext[5:]                      # narrow column: MM.DD only
+        d.text((pa_x + 28, ry), dtext, font=fm, fill=M.TXT)
         vals = [("%.2f" % lot, M.TXT), (str(tr), M.TXT),
                 (("+$%.2f" if net > 0 else "-$%.2f") % abs(net / tr), M.GREEN if net > 0 else M.RED),
                 (("+$%.2f" if net > 0 else "-$%.2f") % abs(net), M.GREEN if net > 0 else M.RED),
@@ -288,6 +302,7 @@ def main(w=1600, h=900, name="v525_real_assets.png"):
 
 
 if __name__ == "__main__":
-    main(1920, 1080, "v525_1920x1080.png")
-    main(1366, 768, "v525_1366x768.png")
-    main(1600, 900, "v525_real_assets.png")
+    main(1313, 609, "v526_1313x609.png")      # real chart area of a 1366x768 laptop
+    main(1366, 768, "v526_1366x768.png")      # same laptop, full window
+    main(1920, 1080, "v526_1920x1080.png")    # 1080p
+    main(1600, 900, "v526_1600x900.png")
