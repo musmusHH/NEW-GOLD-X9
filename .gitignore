@@ -1,2 +1,4 @@
 build/
 assets/fonts/
+__pycache__/
+*.pyc
