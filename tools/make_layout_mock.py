@@ -318,4 +318,4 @@ def compose(W, H, path, label, small=False):
 
 if __name__ == "__main__":
     compose(1360, 820, "layout_v525_full.png", "normal chart")
-    compose(980, 620, "layout_v525_small.png", "tester window open (smaller chart)")
+    compose(1180, 700, "layout_v525_small.png", "tester open / chart narrowed")
