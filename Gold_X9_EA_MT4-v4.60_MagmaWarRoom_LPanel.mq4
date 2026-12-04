@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.31"
+#property version   "5.32"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.31 - self-healing layout, price scale kept visible, no clipped analyser columns"
+#property description "BUILD 5.32 - no repaint loop, timeframe chips on every tile, narrow analyser restored"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -604,7 +604,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Gold X9 EA MT4 v5.31 (self-healing layout, scale-safe panels) Initialized.");
+   Print("Gold X9 EA MT4 v5.32 (stable repaint, chip icons on every tile) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -645,9 +645,9 @@ void OnTimer()
      {
       LayoutRecalc();
       m_cd_y = -1.0;
-      if(InpShowPanel)        { ObjectsDeleteAll(0, GUI_PREFIX);      RenderDashboard(); }
-      if(InpShowProfitPanel)  { ObjectsDeleteAll(0, GUI_PA_PREFIX);   RenderProfitAnalyserPanel(); }
-      if(InpShowEquityPanel)  { ObjectsDeleteAll(0, GUI_EQ_PREFIX);   RenderEquityCurvePanel(); }
+      if(InpShowPanel)        RenderDashboard();
+      if(InpShowProfitPanel)  RenderProfitAnalyserPanel();
+      if(InpShowEquityPanel)  RenderEquityCurvePanel();
       ChartRedraw(0);
      }
 
@@ -2392,13 +2392,16 @@ int PriceScaleWidth()
 
 void LayoutRecalc()
   {
-   int cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
-   int ch = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
-   if(cw <= 0) cw = 1280;
-   if(ch <= 0) ch = 760;
+   int cw_raw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+   int ch     = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
+   if(cw_raw <= 0) cw_raw = 1280;
+   if(ch <= 0)     ch = 760;
    int scale_w = PriceScaleWidth();
    m_lay_scale = scale_w;
-   cw -= scale_w + InpEqPanelMarginX;              // usable width right of the HUD
+   m_lay_cw    = cw_raw;                           // BUILD 5.32: the RAW width,
+   m_lay_ch    = ch;                               // otherwise the watchdog saw a
+   int cw = cw_raw - scale_w - InpEqPanelMarginX;  // "change" on every single call
+   if(cw < 600) cw = 600;                          // and re-painted the panel forever
 
    //--- the common bottom line: chart bottom (margin input, default 0)
    m_lay_bot = ch - InpEqPanelMarginY;
@@ -2449,8 +2452,6 @@ void LayoutRecalc()
       m_lay_pa_h     = 0;
       m_lay_pa_rows  = 5;
       m_lay_pa_pitch = 24.0;
-      m_lay_cw = cw;
-      m_lay_ch = ch;
       return;
      }
    m_lay_pa_w = pw;
@@ -2466,8 +2467,6 @@ void LayoutRecalc()
    if(rows > 30) rows = 30;
    m_lay_pa_rows  = rows;
    m_lay_pa_pitch = (double)rows_area / (double)rows;
-   m_lay_cw = cw;
-   m_lay_ch = ch;
   }
 
 //--- recompute the layout whenever the chart area really changed
@@ -2815,10 +2814,16 @@ void RenderDashboard()
 
       CreateOrUpdateText(StringFormat("%sS%d_ID", GUI_PREFIX, i), StringFormat("STRATEGY %d", i + 1), cx + 6, cy + 4, InpPanelTextColor, 7, true, "Segoe UI");
 
-      if(big_fr && SkinOn() && tf_key != "")     // the 15 px chip only fits the 70 px tile
+      //--- BUILD 5.32: the chip (icon + label) is drawn on the 70 px tile AND on
+      //--- the 50 px tile, only the bitmap size changes - the icon never becomes
+      //--- plain text again
+      if(SkinOn() && tf_key != "")
         {
          ObjectDelete(0, StringFormat("%sS%d_TF", GUI_PREFIX, i));
-         SkinImage(StringFormat("%sS%d_TFC", GUI_PREFIX, i), cx + cell_w - 43, cy + 1, 38, 15, SkinPath("tf_" + tf_key));
+         if(big_fr)
+            SkinImage(StringFormat("%sS%d_TFC", GUI_PREFIX, i), cx + cell_w - 43, cy + 1, 38, 15, SkinPath("tf_" + tf_key));
+         else
+            SkinImage(StringFormat("%sS%d_TFC", GUI_PREFIX, i), cx + cell_w - 38, cy + 2, 34, 13, SkinPath("tfc_" + tf_key));
         }
       else
         {
@@ -3044,7 +3049,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.31", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.32", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
@@ -4270,7 +4275,7 @@ void RenderProfitAnalyserPanel()
    int py = InpPaPanelY;
    if(py < 0) py = 0;
 
-   if(pw < 340 || m_lay_pa_h <= 0)
+   if(pw < 280 || m_lay_pa_h <= 0)   // BUILD 5.32: 297 px columns are valid now
      {
       ObjectsDeleteAll(0, GUI_PA_PREFIX);
       return;

@@ -259,12 +259,11 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
         cy = 282 + (i // 3) * (cell_h + 6)
         canvas.paste(img(("cell70_%s.png" if big else "cell_%s.png") % key), (cx, cy))
         d.text((cx + 6, cy + 3), "STRATEGY %d" % (i + 1), font=f_t1, fill=M.TXT)
-        if big and M.os.path.exists(M.os.path.join(M.OUT, "tf_%s.png" % tf)):
-            canvas.paste(img("tf_%s.png" % tf), (cx + 118 - 43, cy + 1))
-        elif not big:
-            _lbl = {"d1": "D1", "4h": "H4", "1h": "H1", "15m": "M15"}[tf]
-            tw = d.textlength(_lbl, font=f_t2)
-            d.text((cx + 112 - tw, cy + 4), _lbl, font=f_t2, fill=M.MUTED)
+        if M.os.path.exists(M.os.path.join(M.OUT, "tf_%s.png" % tf)):
+            if big:
+                canvas.paste(img("tf_%s.png" % tf), (cx + 118 - 43, cy + 1))
+            else:
+                canvas.paste(img("tfc_%s.png" % tf), (cx + 118 - 38, cy + 2))
         sy = 18 if big else 16
         d.rectangle([cx + 7, cy + sy + 1, cx + 10, cy + sy + 4], fill=tcol[key])
         d.text((cx + 13, cy + sy - 2), lab, font=f_t1, fill=tcol[key])

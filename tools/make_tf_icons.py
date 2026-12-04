@@ -16,9 +16,9 @@ from PIL import Image, ImageDraw
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_ui_assets import OUT, BLD, F, SANS_B
 
-W, H = 38, 15
+W, H = 38, 15              # tile chip (70 px tiles)
+SW, SH = 34, 13            # compact chip (50 px tiles)
 S = 4                      # supersample factor
-CW, CH = W * S, H * S
 
 SPEC = [
     # key,    label, colour,                    glyph
@@ -74,44 +74,54 @@ def glyph(d, x, y, size, col, kind):
                   fill=c)
 
 
-def make_chip(label, col, kind):
-    top    = lerp((10, 14, 24), col, 0.30)
-    bot    = lerp((10, 14, 24), col, 0.14)
-    chip   = Image.new("RGBA", (CW, CH), (0, 0, 0, 0))
-    body   = vgrad(CW, CH, top, bot).convert("RGB")
-    chip.paste(body, (0, 0), mask_rr(CW, CH, 4 * S))
+def make_chip(label, col, kind, w=W, h=H):
+    """Chip drawn at 4x for the requested final size, then downsampled."""
+    cw, ch = w * S, h * S
+    k  = h / 15.0                       # everything scales with the height
+    top = lerp((10, 14, 24), col, 0.30)
+    bot = lerp((10, 14, 24), col, 0.14)
+    chip = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    body = vgrad(cw, ch, top, bot).convert("RGB")
+    rad  = max(3, int(round(4 * S * k)))
+    chip.paste(body, (0, 0), mask_rr(cw, ch, rad))
     d = ImageDraw.Draw(chip, "RGBA")
 
     # 3D bevel + neon border
-    d.rounded_rectangle([1, 1, CW - 2, CH - 2], 4 * S - 1, outline=lerp(col, (255, 255, 255), 0.35) + (150,), width=2)
-    d.line([(4 * S, 2), (CW - 4 * S, 2)], fill=(255, 255, 255, 46), width=2)
-    d.line([(4 * S, CH - 3), (CW - 4 * S, CH - 3)], fill=lerp(col, (0, 0, 0), 0.5) + (110,), width=2)
+    d.rounded_rectangle([1, 1, cw - 2, ch - 2], max(2, rad - 1),
+                        outline=lerp(col, (255, 255, 255), 0.35) + (150,), width=2)
+    d.line([(rad, 2), (cw - rad, 2)], fill=(255, 255, 255, 46), width=2)
+    d.line([(rad, ch - 3), (cw - rad, ch - 3)], fill=lerp(col, (0, 0, 0), 0.5) + (110,), width=2)
 
-    glyph(d, 3 * S + 1, 2 * S - 1, 8 * S, lerp(col, (255, 255, 255), 0.55), kind)
+    pad  = 3 * S * k
+    isz  = 8 * S * k
+    glyph(d, int(pad + 1), int(2 * S * k - 1), int(isz), lerp(col, (255, 255, 255), 0.55), kind)
 
-    f = F(SANS_B, 8 * S)
+    f = F(SANS_B, int(round(8 * S * k)))
     tw = d.textlength(label, font=f)
-    d.text((CW - 4 * S - tw, CH / 2 - 5.2 * S), label, font=f, fill=(236, 244, 255, 255))
+    d.text((cw - pad - tw - 1, ch / 2 - 5.2 * S * k), label, font=f, fill=(236, 244, 255, 255))
 
-    return chip.resize((W, H), Image.LANCZOS)
+    return chip.resize((w, h), Image.LANCZOS)
 
 
 def main():
-    out = []
     for key, label, col, kind in SPEC:
-        chip = make_chip(label, col, kind)
-        path = os.path.join(OUT, "tf_%s.png" % key)
-        chip.save(path)
-        out.append((label, chip))
-        print("saved", path)
+        chip = make_chip(label, col, kind, W, H)
+        chip.save(os.path.join(OUT, "tf_%s.png" % key))
+        small = make_chip(label, col, kind, SW, SH)
+        small.save(os.path.join(OUT, "tfc_%s.png" % key))
+        print("saved tf_%s (%dx%d) + tfc_%s (%dx%d)" % (key, W, H, key, SW, SH))
 
-    # one 4x strip for the approval mockup
-    row = Image.new("RGBA", (4 * (W * 4 + 30), H * 4 + 8), (0, 0, 0, 0))
+    # one 4x strip for the approval mockup (big + compact)
+    row = Image.new("RGBA", (4 * (W * 4 + 60) + 160, H * 4 + 8), (0, 0, 0, 0))
     x = 0
     for key, label, col, kind in SPEC:
-        big = make_chip(label, col, kind).resize((W * 4, H * 4), Image.LANCZOS)
+        big = make_chip(label, col, kind, W, H).resize((W * 4, H * 4), Image.LANCZOS)
         row.alpha_composite(big, (x, 4))
         x += W * 4 + 30
+    for key, label, col, kind in SPEC:
+        big = make_chip(label, col, kind, SW, SH).resize((SW * 4, SH * 4), Image.LANCZOS)
+        row.alpha_composite(big, (x, 8))
+        x += SW * 4 + 24
     p = os.path.join(BLD, "tf_icons_row.png")
     row.save(p)
     print("saved", p)
