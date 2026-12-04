@@ -41,15 +41,16 @@ def stack(canvas, x, y, top, body, cap, total_h, tile=96):
     canvas.paste(img(cap), (x, cap_y))
 
 
-def layout(w, h, price="3421.55", reserve=False):
+def layout(w, h, price="3421.55", reserve=False, cw_plot=None):
     """Mirror of LayoutRecalc() in the EA."""
     bot = h - 2
     left = 402 + 12
     eq_x, eq_y = left, bot - EQ_H
     eq_right = eq_x + EQ_W
     # BUILD 5.31: the price scale stays visible, panels stop before it
-    scale_w = max(46, min(96, len(price) * 7 + 22)) if reserve else 0
-    cw = w - scale_w
+    scale_w = max(46, min(96, len(price) * 7 + 22))
+    # BUILD 5.40: the panels are drawn under the price scale, up to the chart border
+    cw = (cw_plot + scale_w) if cw_plot else (w - 51)
     pw = PA_W
     px = cw - pw
     pa_h = bot
@@ -82,7 +83,7 @@ def layout(w, h, price="3421.55", reserve=False):
 def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
     global W, H
     W, H = w, h
-    bot, left, eq_x, eq_y, pa_x, pa_w, pa_h, rows, pitch, foot_y, eq_w = layout(cw_used or W, H)
+    bot, left, eq_x, eq_y, pa_x, pa_w, pa_h, rows, pitch, foot_y, eq_w = layout(W, H, cw_plot=cw_used)
     hud_h = bot
     skin_pa = (pa_w == PA_W)
 
@@ -171,7 +172,7 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
             d.text((384 - vw, ry), val, font=M.F(M.MONO_B, 8), fill=M.TXT)
             d.line([(18, ry + 17), (384, ry + 17)], fill=(24, 34, 52))
             ry += pitch_e
-    d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.39", font=M.F(M.MONO, 7), fill=(96, 110, 132))
+    d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.40", font=M.F(M.MONO, 7), fill=(96, 110, 132))
 
     # PA subtitle + totals + footnote
     if not pa_narrow:
@@ -451,8 +452,8 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
 
 if __name__ == "__main__":
     main(1231, 776, "v537_1231x776.png")      # real chart area of a 1280x800 window
-    main(1362, 624, "v539_1362x624.png", cw_used=1311)
-    main(1382, 737, "v539_1382x737.png", cw_used=1236)
+    main(1362, 624, "v540_1362x624.png")
+    main(1362, 653, "v540_1362x653.png")
     main(1280, 610, "v538_1280x610.png", cw_used=1229)      # real chart area of a 1366x768 laptop
     main(1920, 1080, "v537_1920x1080.png", cw_used=1851)    # 1080p
     main(1366, 768, "v538_1366x768.png", cw_used=1315)

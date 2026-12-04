@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.39"
+#property version   "5.40"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.39 - narrow equity skin frees room so the analyser keeps its 7 columns on the right"
+#property description "BUILD 5.40 - panels extend under the price scale, analyser right edge on the chart border (5.27)"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -606,7 +606,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Gold X9 EA MT4 v5.39 (narrow equity skin, 7-column analyser) Initialized.");
+   Print("Gold X9 EA MT4 v5.40 (analyser reaches the chart border) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2383,7 +2383,9 @@ string TilePx(double v)
 //--- two analyser columns behind it)
 int PriceScaleWidth()
   {
-   if(!InpReservePriceScale) return 0;
+   //--- BUILD 5.40: MT4 reports the PLOT width (scale excluded).  The panels may
+   //--- be drawn under the price scale exactly as in the 5.27 reference, so the
+   //--- estimate is added to the drawable width instead of being subtracted.
    double ref = (Bid > 0.0 ? Bid : Close[0]);
    if(ref <= 0.0) return 62;
    int w = (int)(StringLen(DoubleToString(ref, Digits)) * 7.0) + 22;
@@ -2402,7 +2404,7 @@ void LayoutRecalc()
    m_lay_scale = scale_w;
    m_lay_cw    = cw_raw;                           // BUILD 5.32: the RAW width,
    m_lay_ch    = ch;                               // otherwise the watchdog saw a
-   int cw = cw_raw - scale_w - InpEqPanelMarginX;  // "change" on every single call
+   int cw = cw_raw + scale_w - InpEqPanelMarginX;    // BUILD 5.40: extend under the scale  // "change" on every single call
    if(cw < 600) cw = 600;                          // and re-painted the panel forever
 
    //--- the common bottom line: chart bottom (margin input, default 0)
@@ -3068,7 +3070,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.39", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.40", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
