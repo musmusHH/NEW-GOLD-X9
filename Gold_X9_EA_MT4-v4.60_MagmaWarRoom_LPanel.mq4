@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.30"
+#property version   "5.31"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.30 - 70px strategy tiles with per-order detail, text-only countdown, white/gold clock"
+#property description "BUILD 5.31 - self-healing layout, price scale kept visible, no clipped analyser columns"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -124,6 +124,7 @@ extern int              InpPanelY              = 0;              // Left Panel Y
 extern int              InpEqPanelMarginX      = 0;              // Right Panels Right Margin (Pixels)
 extern int              InpEqPanelMarginY      = 0;              // Equity Panel Bottom Margin (Pixels)
 extern int              InpPaPanelY            = 0;              // Profit Analyser Top Y Position (Pixels)
+extern bool             InpReservePriceScale   = true;           // Keep the price scale visible (panels stop before it)
 extern bool             InpPaShowPeriodStats   = true;           // Profit Analyser: Day/Week/Month/Total Analytics Block
 extern bool             InpShowCandleCountdown = true;           // Candle Countdown Box (Solid Raised, Follows Current Candle)
 extern string           InpHeader0b            = "--- Image Skin (3D Bitmap UI) ---";
@@ -293,6 +294,7 @@ int               m_lay_pa_h            = 0;
 int               m_lay_pa_rows         = 5;
 double            m_lay_pa_pitch        = 24.0;
 int               m_lay_cw             = 0;     // chart size the layout was built for
+int               m_lay_scale          = -1;    // price-scale width used by the last layout
 int               m_lay_ch             = 0;
 string            m_sig_hud            = "";    // geometry signatures: a change
 string            m_sig_pa             = "";    // wipes the panel before redrawing
@@ -602,7 +604,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Gold X9 EA MT4 v5.30 (per-order tiles, text-only countdown) Initialized.");
+   Print("Gold X9 EA MT4 v5.31 (self-healing layout, scale-safe panels) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -633,6 +635,22 @@ void OnDeinit(const int reason)
 void OnTimer()
   {
    SkinPressTick();
+
+   //--- BUILD 5.31: layout watchdog.  With a closed market there are no ticks,
+   //--- so a window resize used to leave every panel at the old size (the main
+   //--- panel stopped half way down the chart and the analyser kept stale rows).
+   int cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+   int ch = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
+   if(cw > 0 && ch > 0 && (cw != m_lay_cw || ch != m_lay_ch || PriceScaleWidth() != m_lay_scale))
+     {
+      LayoutRecalc();
+      m_cd_y = -1.0;
+      if(InpShowPanel)        { ObjectsDeleteAll(0, GUI_PREFIX);      RenderDashboard(); }
+      if(InpShowProfitPanel)  { ObjectsDeleteAll(0, GUI_PA_PREFIX);   RenderProfitAnalyserPanel(); }
+      if(InpShowEquityPanel)  { ObjectsDeleteAll(0, GUI_EQ_PREFIX);   RenderEquityCurvePanel(); }
+      ChartRedraw(0);
+     }
+
    if(!InpShowCandleCountdown)
       return;
    RenderCandleCountdown();
@@ -2290,8 +2308,9 @@ void SkinPressTick()
 //--- The big slice ends at 646 px, and under it the ACCOUNT & SESSION block
 //--- still needs its divider, its title and seven rows, otherwise the extra
 //--- 20 px of tile would simply eat the telemetry (that was the 5.27 bug on
-//--- 1366x768 / 1313x609).  646 + 18 + 8 + 22 + 7*24 = 862 -> 1080p only.
-#define HUD_BIG_MIN_H 862
+//--- 1366x768 / 1313x609).  646 + 18 + 8 + 3*24 = 744; a 1280x800 window
+//--- gives 776 px, so 770 is the honest floor for the 70 px tiles.
+#define HUD_BIG_MIN_H 770
 bool X9BigHud()
   {
    return (m_lay_hud_h >= HUD_BIG_MIN_H);
@@ -2346,7 +2365,9 @@ void CollectStrategyOrders(int idx)
 string TilePx(double v)
   {
    if(v <= 0.0) return "---";
-   return DoubleToString(v, (Digits >= 4 ? 2 : Digits));
+   //--- BUILD 5.31: two decimals whatever the broker uses (3-digit gold feeds
+   //--- made "SL 4525.010" run into "TP 4746.448" inside the 118 px tile)
+   return DoubleToString(v, 2);
   }
 
 //+------------------------------------------------------------------+
@@ -2355,12 +2376,29 @@ string TilePx(double v)
 //| (the chart bottom). Nothing can overlap or swap places on resize |
 //| or when the Strategy Tester window opens / closes.               |
 //+------------------------------------------------------------------+
+//--- width of the chart's price scale, so no panel is ever drawn under it
+//--- (MT4 paints the scale ON TOP of objects: the old layout lost the last
+//--- two analyser columns behind it)
+int PriceScaleWidth()
+  {
+   if(!InpReservePriceScale) return 0;
+   double ref = (Bid > 0.0 ? Bid : Close[0]);
+   if(ref <= 0.0) return 62;
+   int w = (int)(StringLen(DoubleToString(ref, Digits)) * 7.0) + 22;
+   if(w < 46) w = 46;
+   if(w > 96) w = 96;
+   return w;
+  }
+
 void LayoutRecalc()
   {
    int cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
    int ch = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
    if(cw <= 0) cw = 1280;
    if(ch <= 0) ch = 760;
+   int scale_w = PriceScaleWidth();
+   m_lay_scale = scale_w;
+   cw -= scale_w + InpEqPanelMarginX;              // usable width right of the HUD
 
    //--- the common bottom line: chart bottom (margin input, default 0)
    m_lay_bot = ch - InpEqPanelMarginY;
@@ -2381,25 +2419,25 @@ void LayoutRecalc()
    //--- profit analyser: right column.  Three tiers so a 1366x768 laptop and a
    //--- 1920x1080 desktop both get a sane picture, and never an overlap.
    int pw = PA_PANEL_W;
-   int px = cw - pw - InpEqPanelMarginX;
+   int px = cw - pw;
    int eq_right = m_lay_eq_x + EQ_PANEL_W;
    int pa_h = m_lay_bot - InpPaPanelY;
 
-   int narrow = cw - InpEqPanelMarginX - eq_right - LAYOUT_GAP;
+   int narrow = cw - eq_right - LAYOUT_GAP;
    if(narrow >= PA_PANEL_W)
      {                                         // TIER A: full 566 column, bitmap skins
       pw = PA_PANEL_W;
-      px = cw - InpEqPanelMarginX - pw;
+      px = cw - pw;
      }
-   else if(narrow >= 340)
+   else if(narrow >= 290)
      {                                         // TIER B: narrow column, vector skins, SAME bottom line
       pw = narrow;
-      px = cw - InpEqPanelMarginX - pw;
+      px = cw - pw;
      }
    else
      {                                          // TIER C: stack PA above the EQ card, full width
       px = m_lay_eq_x;
-      pw = cw - InpEqPanelMarginX - px;
+      pw = cw - px;
       if(pw > 900) pw = 900;                    // keep it from looking stretched on ultra wide
       if(pw < 300) pw = 300;
       pa_h = m_lay_eq_y - 10 - InpPaPanelY;
@@ -2439,7 +2477,7 @@ void LayoutEnsure()
    int ch = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
    if(cw <= 0) cw = 1280;
    if(ch <= 0) ch = 760;
-   if(m_lay_bot <= 0 || cw != m_lay_cw || ch != m_lay_ch)
+   if(m_lay_bot <= 0 || cw != m_lay_cw || ch != m_lay_ch || PriceScaleWidth() != m_lay_scale)
       LayoutRecalc();
   }
 
@@ -2844,7 +2882,7 @@ void RenderDashboard()
          string sl_lbl = g_ord_trail[o] ? "TSL" : "SL ";
          color  sl_clr = g_ord_trail[o] ? CLR_LIME : InpPanelMutedColor;
          CreateOrUpdateText(pre + "SL", StringFormat("%s%s", sl_lbl, TilePx(g_ord_sl[o])), cx + 13, oy + 10, sl_clr, 6, false, "Consolas");
-         CreateOrUpdateText(pre + "TP", StringFormat("TP %s", TilePx(g_ord_tp[o])), cx + 57, oy + 10, InpPanelMutedColor, 6, false, "Consolas");
+         CreateOrUpdateText(pre + "TP", StringFormat("TP %s", TilePx(g_ord_tp[o])), cx + 60, oy + 10, InpPanelMutedColor, 6, false, "Consolas");
 
          oy += (big_fr ? 17 : 0);
         }
@@ -3006,7 +3044,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.30", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.31", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
@@ -4319,9 +4357,16 @@ void RenderProfitAnalyserPanel()
       //--- Header
       CreateOrUpdateText(GUI_PA_PREFIX + "Title", "PROFIT ANALYSER", px + 12, py + 10, CLR_WHITE, 9, true, "Segoe UI");
      }
+   bool pa_narrow = (pw < 400);           // four-column layout for a tier B panel
    CreateOrUpdateText(GUI_PA_PREFIX + "Sub", StringFormat("LAST %d TRADING DAYS  |  NEWEST FIRST", rows),
                       px + (skin_pa ? 33 : 12), py + (skin_pa ? 24 : 22), InpPanelMutedColor, 7, false, "Consolas");
    color hdr_tot_clr = (m_pa_total_profit >= 0.0) ? CLR_POSITIVE : CLR_NEGATIVE;
+   if(pa_narrow)
+     {
+      ObjectDelete(0, GUI_PA_PREFIX + "Sub");
+      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "HdrTot", StringFormat("%s$%.2f", (m_pa_total_profit >= 0.0 ? "+" : "-"), MathAbs(m_pa_total_profit)), px + pw - 40, py + 11, (m_pa_total_profit >= 0.0 ? CLR_POSITIVE : CLR_NEGATIVE), 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
+     }
+   else
    CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "HdrTot", StringFormat("ALL TIME %s$%.2f (%+.2f%%)", (m_pa_total_profit >= 0.0 ? "+" : "-"), MathAbs(m_pa_total_profit), m_pa_total_gain_pct), px + pw - 42, py + 11, hdr_tot_clr, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
    CreateOrUpdateButtonEx(GUI_PA_PREFIX + "BtnPaMin", "-", px + pw - 30, py + 8, 22, 18, CLR_BTN_BG, InpPanelTextColor, CLR_NEON_VIO_MID, 9);
 
@@ -4332,21 +4377,45 @@ void RenderProfitAnalyserPanel()
    //--- BUILD 5.25: columns are proportional, so the analyser also works when
    //--- a 1366x768 laptop forces it to narrow (tier B) instead of 566 px.
    int cw2 = pw - 20;
-   int cx_lot  = px + 10 + (int)MathRound((double)cw2 * 0.23077);
-   int cx_trd  = px + 10 + (int)MathRound((double)cw2 * 0.33700);
-   int cx_pt   = px + 10 + (int)MathRound((double)cw2 * 0.46886);
-   int cx_pnl  = px + 10 + (int)MathRound((double)cw2 * 0.65201);
-   int cx_gain = px + 10 + (int)MathRound((double)cw2 * 0.82784);
-   int cx_wr   = px + 10 + (int)MathRound((double)cw2 * 0.99267);
+   //--- BUILD 5.31: in a narrow column only four columns fit (DATE / TRADES /
+   //--- PROFIT / W-R).  Seven columns in 300 px is what clipped GAIN and W/R.
+   int cx_lot, cx_trd, cx_pt, cx_pnl, cx_gain, cx_wr;
+   if(pa_narrow)
+     {
+      cx_trd  = px + 10 + (int)MathRound((double)cw2 * 0.44000);
+      cx_pnl  = px + 10 + (int)MathRound((double)cw2 * 0.73000);
+      cx_wr   = px + 10 + (int)MathRound((double)cw2 * 0.99000);
+      cx_lot  = cx_trd;
+      cx_pt   = cx_pnl;
+      cx_gain = cx_wr;
+     }
+   else
+     {
+      cx_lot  = px + 10 + (int)MathRound((double)cw2 * 0.23077);
+      cx_trd  = px + 10 + (int)MathRound((double)cw2 * 0.33700);
+      cx_pt   = px + 10 + (int)MathRound((double)cw2 * 0.46886);
+      cx_pnl  = px + 10 + (int)MathRound((double)cw2 * 0.65201);
+      cx_gain = px + 10 + (int)MathRound((double)cw2 * 0.82784);
+      cx_wr   = px + 10 + (int)MathRound((double)cw2 * 0.99267);
+     }
    if(!skin_pa)
      {
       CreateOrUpdateRect(GUI_PA_PREFIX + "ColHdr", cw_l, colh_y, cw_w, 18, CLR_CARD2, CLR_BORDER);
       CreateOrUpdateText(GUI_PA_PREFIX + "ColDate",   "DATE",    px + 18,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI");
-      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColLot",  "LOT",    cx_lot,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+      if(!pa_narrow)
+        {
+         CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColLot",  "LOT",    cx_lot,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+         CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColPt",   "$/TRADE", cx_pt,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+         CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColGain", "GAIN",    cx_gain,colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
+        }
+      else
+        {
+         ObjectDelete(0, GUI_PA_PREFIX + "ColLot");
+         ObjectDelete(0, GUI_PA_PREFIX + "ColPt");
+         ObjectDelete(0, GUI_PA_PREFIX + "ColGain");
+        }
       CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColTrd",  "TRADES", cx_trd,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColPt",   "$/TRADE", cx_pt,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
       CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColPnl",  "PROFIT",  cx_pnl, colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-      CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColGain", "GAIN",    cx_gain,colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
       CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "ColWr",   "W/R",     cx_wr,  colh_y + 4, CLR_NEON_VIO, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
      }
 
@@ -4417,11 +4486,20 @@ void RenderProfitAnalyserPanel()
       string row_date = PaDateString(m_pa_days[idx].day_id);
       if(pw < 470) row_date = StringSubstr(row_date, 5);   // narrow column: MM.DD only
       CreateOrUpdateText(row_prefix + "_Date", row_date, px + 18, ry + 5, is_today ? CLR_WHITE : InpPanelTextColor, 8, is_today, "Consolas");
-      CreateOrUpdateTextAnchored(row_prefix + "_Lot", StringFormat("%.2f", m_pa_days[idx].lots), cx_lot, ry + 5, InpPanelTextColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
+      if(pa_narrow)
+        {
+         ObjectDelete(0, row_prefix + "_Lot");
+         ObjectDelete(0, row_prefix + "_Pt");
+         ObjectDelete(0, row_prefix + "_Gain");
+        }
+      else
+        {
+         CreateOrUpdateTextAnchored(row_prefix + "_Lot", StringFormat("%.2f", m_pa_days[idx].lots), cx_lot, ry + 5, InpPanelTextColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
+         CreateOrUpdateTextAnchored(row_prefix + "_Pt",  StringFormat("%s%.2f", (per_trd >= 0.0 ? "+$" : "-$"), MathAbs(per_trd)), cx_pt, ry + 5, pt_clr, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
+         CreateOrUpdateTextAnchored(row_prefix + "_Gain", StringFormat("%+.2f%%", m_pa_days[idx].gain_pct), cx_gain, ry + 5, gain_clr, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
+        }
       CreateOrUpdateTextAnchored(row_prefix + "_Trd", IntegerToString(m_pa_days[idx].trades), cx_trd, ry + 5, InpPanelTextColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
-      CreateOrUpdateTextAnchored(row_prefix + "_Pt",  StringFormat("%s%.2f", (per_trd >= 0.0 ? "+$" : "-$"), MathAbs(per_trd)), cx_pt, ry + 5, pt_clr, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
       CreateOrUpdateTextAnchored(row_prefix + "_Pnl", StringFormat("%s$%.2f", (m_pa_days[idx].profit >= 0.0 ? "+" : "-"), MathAbs(m_pa_days[idx].profit)), cx_pnl, ry + 5, pnl_clr, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
-      CreateOrUpdateTextAnchored(row_prefix + "_Gain", StringFormat("%+.2f%%", m_pa_days[idx].gain_pct), cx_gain, ry + 5, gain_clr, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
       CreateOrUpdateTextAnchored(row_prefix + "_Wr", StringFormat("%.0f%%", m_pa_days[idx].win_rate), cx_wr, ry + 5, wr_clr, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
      }
 
@@ -4614,11 +4692,15 @@ void RenderCandleCountdown()
    if(chart_h <= 0) chart_h = 760;
    LayoutEnsure();
 
-   //--- price line is off screen: nothing to follow
+   //--- BUILD 5.31: if the live candle is scrolled out of view (or the chart
+   //--- is shifted) the countdown used to vanish completely.  Detach it from
+   //--- the candle and park it at the right edge of the free strip instead.
+   bool detached = false;
    if(xs < 0 || xs > chart_w)
      {
-      ObjectsDeleteAll(0, CD_PREFIX);
-      return;
+      detached = true;
+      xs = chart_w;
+      if(ys < 30 || ys > chart_h - 60) ys = (int)(chart_h * 0.55);
      }
 
    int bw = 124;                       // estimate only: used for the free-strip maths
@@ -4641,6 +4723,7 @@ void RenderCandleCountdown()
    //--- sit at the right edge of the free strip (the live price itself is often
    //--- hidden behind the analyser column once the chart is scrolled forward)
    int bx = xs + 10;                   // exactly 10 px right of the live candle
+   if(detached) bx = right_lim - bw - 4;
    if(bx + bw > right_lim) bx = right_lim - bw;
    if(bx < left_lim)       bx = left_lim;
    if(bx + bw > right_lim) bx = right_lim - bw;

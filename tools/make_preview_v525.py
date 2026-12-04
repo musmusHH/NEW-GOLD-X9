@@ -21,7 +21,7 @@ W, H = 1600, 900
 PA_W = 566
 EQ_W, EQ_H = 486, 250
 HUD_TOP_H, HUD_CAP_H = 586, 18
-HUD_TOP_H_BIG, HUD_BIG_MIN_H = 646, 862
+HUD_TOP_H_BIG, HUD_BIG_MIN_H = 646, 770
 PA_HEAD_H, PA_FOOT_H, PA_BODY_TILE = 60, 190, 96
 
 
@@ -41,25 +41,28 @@ def stack(canvas, x, y, top, body, cap, total_h, tile=96):
     canvas.paste(img(cap), (x, cap_y))
 
 
-def layout(w, h):
+def layout(w, h, price="3421.55"):
     """Mirror of LayoutRecalc() in the EA."""
     bot = h - 2
     left = 402 + 12
     eq_x, eq_y = left, bot - EQ_H
     eq_right = eq_x + EQ_W
+    # BUILD 5.31: the price scale stays visible, panels stop before it
+    scale_w = max(46, min(96, len(price) * 7 + 22))
+    cw = w - scale_w
     pw = PA_W
-    px = w - pw
+    px = cw - pw
     pa_h = bot
-    narrow = w - eq_right - 12
+    narrow = cw - eq_right - 12
     if narrow >= PA_W:                     # tier A: full 566 column
         pw = PA_W
-        px = w - pw
-    elif narrow >= 340:                    # tier B: narrow column, same bottom line
+        px = cw - pw
+    elif narrow >= 290:                    # tier B: narrow column, same bottom line
         pw = narrow
-        px = w - pw
+        px = cw - pw
     else:                                  # tier C: stack above the EQ card, full width
         px = eq_x
-        pw = max(300, min(900, w - px))
+        pw = max(300, min(900, cw - px))
         pa_h = eq_y - 10
     rows_area = pa_h - PA_HEAD_H - PA_FOOT_H
     rows = min(30, max(3, rows_area // 24))
@@ -105,7 +108,11 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
         dd.rectangle([pa_x + 10, foot_y + 52, pa_x + pa_w - 10, foot_y + 54], fill=M.VIOLET)
 
     cw2 = pa_w - 20
-    colfrac = (0.23077, 0.33700, 0.46886, 0.65201, 0.82784, 0.99267)
+    pa_narrow = pa_w < 400
+    if pa_narrow:
+        colfrac = (0.44000, 0.73000, 0.99000)
+    else:
+        colfrac = (0.23077, 0.33700, 0.46886, 0.65201, 0.82784, 0.99267)
     cols = [pa_x + 10 + int(round(cw2 * f)) for f in colfrac]
     dd = ImageDraw.Draw(canvas, "RGBA")
     for r in range(rows):
@@ -158,9 +165,11 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
     d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.30", font=M.F(M.MONO, 7), fill=(96, 110, 132))
 
     # PA subtitle + totals + footnote
-    d.text((pa_x + 33, 24), "LAST %d TRADING DAYS  |  NEWEST FIRST" % rows, font=M.F(M.SANS, 8), fill=M.MUTED)
-    tw = d.textlength("ALL TIME +$1,948.83 (+974.42%)", font=M.F(M.MONO_B, 8))
-    d.text((pa_x + pa_w - 42 - tw, 11), "ALL TIME +$1,948.83 (+974.42%)", font=M.F(M.MONO_B, 8), fill=M.GREEN)
+    if not pa_narrow:
+        d.text((pa_x + 33, 24), "LAST %d TRADING DAYS  |  NEWEST FIRST" % rows, font=M.F(M.SANS, 8), fill=M.MUTED)
+    _tot = "+$1,948.83" if pa_narrow else "ALL TIME +$1,948.83 (+974.42%)"
+    tw = d.textlength(_tot, font=M.F(M.MONO_B, 8))
+    d.text((pa_x + pa_w - (40 if pa_narrow else 42) - tw, 11), _tot, font=M.F(M.MONO_B, 8), fill=M.GREEN)
     sum_y = foot_y + 6
     sum_w = pa_w - 20
     q_w = sum_w // 5
@@ -172,7 +181,8 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
 
     if not skin_pa:
         # vector header / column labels, exactly like the non-skin branch of the EA
-        colnames = ("DATE", "LOT", "TRADES", "$/TRADE", "PROFIT", "GAIN", "W/R")
+        colnames = ("DATE", "TRADES", "PROFIT", "W/R") if pa_narrow else \
+                   ("DATE", "LOT", "TRADES", "$/TRADE", "PROFIT", "GAIN", "W/R")
         d.text((pa_x + 18, 42), colnames[0], font=M.F(M.SANS_B, 7), fill=M.VIOLET)
         for nm, cxx in zip(colnames[1:], cols):
             d.text((cxx - d.textlength(nm, font=M.F(M.SANS_B, 7)), 42), nm, font=M.F(M.SANS_B, 7), fill=M.VIOLET)
@@ -324,11 +334,12 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
         if pa_w < 470:
             dtext = dtext[5:]                      # narrow column: MM.DD only
         d.text((pa_x + 28, ry), dtext, font=fm, fill=M.TXT)
-        vals = [("%.2f" % lot, M.TXT), (str(tr), M.TXT),
+        allv = [("%.2f" % lot, M.TXT), (str(tr), M.TXT),
                 (("+$%.2f" if net > 0 else "-$%.2f") % abs(net / tr), M.GREEN if net > 0 else M.RED),
                 (("+$%.2f" if net > 0 else "-$%.2f") % abs(net), M.GREEN if net > 0 else M.RED),
                 ("%+.2f%%" % (net / 21.0), M.GREEN if net > 0 else M.RED),
                 ("%d%%" % random.randint(44, 84), M.GREEN)]
+        vals = [allv[1], allv[3], allv[5]] if pa_narrow else allv
         for cx, (v, col) in zip(cols, vals):
             d.text((cx - d.textlength(v, font=fm), ry), v, font=fm, fill=col)
 
@@ -401,7 +412,7 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
 
 
 if __name__ == "__main__":
-    main(1231, 776, "v527_1231x776.png")      # real chart area of a 1280x800 window
-    main(1313, 609, "v527_1313x609.png")      # real chart area of a 1366x768 laptop
-    main(1920, 1080, "v527_1920x1080.png")    # 1080p
-    main(1366, 768, "v527_1366x768.png")
+    main(1231, 776, "v531_1231x776.png")      # real chart area of a 1280x800 window
+    main(1280, 800, "v531_1280x800.png")      # real chart area of a 1366x768 laptop
+    main(1920, 1080, "v531_1920x1080.png")    # 1080p
+    main(1366, 768, "v531_1366x768.png")
