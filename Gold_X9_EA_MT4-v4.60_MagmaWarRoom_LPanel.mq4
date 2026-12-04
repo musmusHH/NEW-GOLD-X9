@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.40"
+#property version   "5.41"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.40 - panels extend under the price scale, analyser right edge on the chart border (5.27)"
+#property description "BUILD 5.41 - equity card glued to the HUD, analyser shifted 40 px left of the chart border"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -122,6 +122,8 @@ extern color            InpPanelMutedColor     = C'145,158,180'; // Muted Label 
 extern int              InpPanelX              = 0;              // Left Panel X Position (Pixels)
 extern int              InpPanelY              = 0;              // Left Panel Y Position (Pixels)
 extern int              InpEqPanelMarginX      = 0;              // Right Panels Right Margin (Pixels)
+extern int              InpEqGapX              = 4;              // BUILD 5.41: equity card hugs the HUD
+extern int              InpPaRightInset        = 40;             // BUILD 5.41: analyser stops 40 px before the chart border
 extern int              InpEqPanelMarginY      = 0;              // Equity Panel Bottom Margin (Pixels)
 extern int              InpPaPanelY            = 0;              // Profit Analyser Top Y Position (Pixels)
 extern bool             InpReservePriceScale   = false;          // MT4 already leaves the price scale out of the chart width
@@ -606,7 +608,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Gold X9 EA MT4 v5.40 (analyser reaches the chart border) Initialized.");
+   Print("Gold X9 EA MT4 v5.41 (panels shifted left) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2419,7 +2421,7 @@ void LayoutRecalc()
 
    //--- equity panel: untouched 486x250 card, bottom-left right after the HUD
    int eqh = m_eq_minimized ? 34 : EQ_PANEL_H;
-   m_lay_eq_x = InpPanelX + 402 + LAYOUT_GAP;
+   m_lay_eq_x = InpPanelX + 402 + InpEqGapX;     // BUILD 5.41: glued to the HUD
    m_lay_eq_y = m_lay_bot - eqh;
    if(m_lay_eq_y < 0) m_lay_eq_y = 0;
 
@@ -2434,12 +2436,12 @@ void LayoutRecalc()
    int eq_right = m_lay_eq_x + m_lay_eq_w;
    int pa_h = m_lay_bot - InpPaPanelY;
 
-   int narrow = cw - eq_right - LAYOUT_GAP;
-   if(narrow < 380 && (cw - m_lay_eq_x - LAYOUT_GAP - EQ_NARROW_W) >= 380)
+   int narrow = cw - InpPaRightInset - eq_right - LAYOUT_GAP;
+   if(narrow < 380 && (cw - InpPaRightInset - m_lay_eq_x - LAYOUT_GAP - EQ_NARROW_W) >= 380)
     {
       m_lay_eq_w = EQ_NARROW_W;
       eq_right   = m_lay_eq_x + m_lay_eq_w;
-      narrow     = cw - eq_right - LAYOUT_GAP;
+      narrow     = cw - InpPaRightInset - eq_right - LAYOUT_GAP;
     }
    //--- BUILD 5.37: the analyser is a FULL-HEIGHT column on the right (the
    //--- layout of the picture the user approved): top of the chart down to the
@@ -2447,17 +2449,17 @@ void LayoutRecalc()
    if(narrow >= PA_PANEL_W)
      {                                         // TIER A: full 566 column, bitmap skins
       pw = PA_PANEL_W;
-      px = cw - pw;
+      px = cw - InpPaRightInset - pw;
      }
    else if(narrow >= 380)
      {                                         // TIER B: narrow column (>=380 keeps 7 columns)
       pw = narrow;
-      px = cw - pw;
+      px = cw - InpPaRightInset - pw;
      }
    else
      {                                          // TIER C: stack PA above the EQ card, full width
       px = m_lay_eq_x;
-      pw = cw - px;
+      pw = cw - InpPaRightInset - px;
       if(pw > 900) pw = 900;                    // keep it from looking stretched on ultra wide
       if(pw < 300) pw = 300;
       pa_h = m_lay_eq_y - 10 - InpPaPanelY;
@@ -3070,7 +3072,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.40", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.41", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
