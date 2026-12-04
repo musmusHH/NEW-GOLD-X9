@@ -60,6 +60,14 @@ def build_hud():
     hud.crop((0, HUD_H - 18, HUD_W, HUD_H)).save(os.path.join(OUT, "hud_cap.png"))
     halt = Image.open(os.path.join(OUT, "hud_halt.png")).convert("RGB")
     halt.crop((0, 0, HUD_W, top_h)).save(os.path.join(OUT, "hud_halt_top.png"))
+
+    # big variant: 70 px strategy tiles, everything below shifted 60 px
+    for src, dst in (("hud_big.png", "hud_top_big.png"), ("hud_halt_big.png", "hud_halt_top_big.png")):
+        fp = os.path.join(OUT, src)
+        if os.path.exists(fp):
+            big = Image.open(fp).convert("RGB")
+            big.crop((0, 0, HUD_W, 646)).save(os.path.join(OUT, dst))
+    print("hud_top_big 402x646 | hud_halt_top_big 402x646")
     print("hud_top 402x%d | hud_body 402x96 | hud_cap 402x18  (tile row %d)" % (top_h, tile_y))
 
 

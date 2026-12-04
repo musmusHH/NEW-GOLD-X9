@@ -21,6 +21,7 @@ W, H = 1600, 900
 PA_W = 566
 EQ_W, EQ_H = 486, 250
 HUD_TOP_H, HUD_CAP_H = 586, 18
+HUD_TOP_H_BIG, HUD_BIG_MIN_H = 646, 862
 PA_HEAD_H, PA_FOOT_H, PA_BODY_TILE = 60, 190, 96
 
 
@@ -73,11 +74,14 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
     hud_h = bot
     skin_pa = (pa_w == PA_W)
 
+    big   = (hud_h >= HUD_BIG_MIN_H)          # 70 px tiles only on a tall panel
+    cell_h = 70 if big else 50
+
     canvas = Image.new("RGB", (W, H), M.CHART_BG)
     d = ImageDraw.Draw(canvas, "RGBA")
 
     # ---- main panel
-    stack(canvas, 0, 0, "hud_top.png", "hud_body.png", "hud_cap.png", hud_h)
+    stack(canvas, 0, 0, "hud_top_big.png" if big else "hud_top.png", "hud_body.png", "hud_cap.png", hud_h)
     # ---- equity panel (untouched 486x250)
     canvas.paste(img("eq.png"), (eq_x, eq_y))
     # ---- profit analyser (slices when full width, vector card when narrowed)
@@ -120,11 +124,11 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
     f_m = M.F(M.MONO, 9)
     f_mb = M.F(M.MONO_B, 9)
 
-    d.text((270, 6), "2026.11.29", font=M.F(M.MONO, 7), fill=(150, 214, 240))
-    d.text((270, 15), "14:32:08", font=M.F(M.MONO_B, 9), fill=(34, 211, 238))
+    d.text((272, 7), "2026.11.29", font=M.F(M.MONO_B, 8), fill=(255, 255, 255))
+    d.text((272, 17), "14:32:08", font=M.F(M.MONO_B, 10), fill=(233, 196, 106))
 
     # account & session block
-    y0 = 590
+    y0 = 650 if big else 590
     ext = [("SERVER", "GoldX9-Live 01"), ("ACCOUNT", "9182736  |  1:500"),
            ("SESSION", "LONDON  07:00-12:00"), ("BROKER TIME", "2026.11.29  14:32:08"),
            ("SPREAD", "22 / 30 pts"), ("DAILY DD", "1.24% / 10.00%"),
@@ -151,7 +155,7 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
             d.text((384 - vw, ry), val, font=M.F(M.MONO_B, 8), fill=M.TXT)
             d.line([(18, ry + 17), (384, ry + 17)], fill=(24, 34, 52))
             ry += pitch_e
-    d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.26", font=M.F(M.MONO, 7), fill=(96, 110, 132))
+    d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.30", font=M.F(M.MONO, 7), fill=(96, 110, 132))
 
     # PA subtitle + totals + footnote
     d.text((pa_x + 33, 24), "LAST %d TRADING DAYS  |  NEWEST FIRST" % rows, font=M.F(M.SANS, 8), fill=M.MUTED)
@@ -219,34 +223,85 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
         canvas.paste(img("bar_fill_%s.png" % fcol).crop((0, 0, max(3, fw + 2), 5)), (20, yy + 16))
 
     # ---- strategy tiles + action buttons (bitmaps the EA places on top)
-    cells = [("buy", "BUY", "+$1.24"), ("wait", "WAIT", "IDLE"), ("sell", "SELL", "-$0.00"),
-             ("pend", "PENDING", "ARMED"), ("be", "BE", "TRL $0.86"), ("wait", "WAIT", "IDLE"),
-             ("trail", "TRAIL", "TRL $1.42"), ("buy", "BUY", "+$0.64"), ("off", "OFF", "OFF")]
+    # BUILD 5.30: STRATEGY n + tf chip, state, pair tag, one block per order
+    tiles = [
+        ("buy",  "BUY",   "+$1.24",  "1h",  [("BUY", "3421.55", "3415.20", "3438.10", 0),
+                                             ("SELL", "3438.00", "3444.10", "3420.00", 0)]),
+        ("trail","TRAIL", "",        "15m", [("BUY", "3419.80", "3424.10", "3440.00", 1)]),
+        ("sell", "SELL",  "-$0.42",  "1h",  [("SELL", "3436.20", "3442.00", "3420.00", 0)]),
+        ("pend", "PEND",  "BUY+BUY", "4h",  [("BUY", "3412.00", "3404.00", "3430.00", 0),
+                                             ("BUY", "3408.00", "3400.00", "3426.00", 0)]),
+        ("be",   "BE",    "+$0.06",  "d1",  [("BUY", "3420.10", "3420.10", "3440.00", 0)]),
+        ("wait", "WAIT",  "",        "15m", []),
+        ("pend", "PEND",  "SELL+SELL","4h", [("SELL", "3441.00", "3449.00", "3421.00", 0),
+                                             ("SELL", "3445.00", "3453.00", "3425.00", 0)]),
+        ("buy",  "BUY",   "+$0.64",  "1h",  [("BUY", "3422.40", "3416.00", "3439.00", 0)]),
+        ("off",  "OFF",   "",        "15m", []),
+    ]
     tcol = {"buy": M.GREEN, "sell": M.RED, "be": M.CYAN, "trail": (163, 230, 53),
             "pend": M.AMBER, "wait": M.MUTED, "off": (100, 108, 124)}
-    for i, (key, lab, val) in enumerate(cells):
+    f_t1 = M.F(M.SANS_B, 7)
+    f_t2 = M.F(M.MONO, 6)
+    f_t3 = M.F(M.SANS_B, 5)
+    f_t5 = M.F(M.MONO, 5)
+    for i, (key, lab, val, tf, orders) in enumerate(tiles):
         cx = 18 + (i % 3) * 124
-        cy = 282 + (i // 3) * 56
-        canvas.paste(img("cell_%s.png" % key), (cx, cy))
-        d.text((cx + 8, cy + 5), "STRATEGY %d" % (i + 1), font=M.F(M.SANS_B, 7), fill=M.TXT)
-        tw = d.textlength("M15", font=M.F(M.MONO, 6))
-        d.text((cx + 110 - tw, cy + 6), "M15", font=M.F(M.MONO, 6), fill=M.MUTED)
-        d.text((cx + 8, cy + 19), lab, font=M.F(M.SANS_B, 8), fill=tcol[key])
-        d.text((cx + 58, cy + 20), val, font=M.F(M.MONO, 7), fill=tcol[key] if lab in ("TRAIL", "BE") else M.MUTED)
+        cy = 282 + (i // 3) * (cell_h + 6)
+        canvas.paste(img(("cell70_%s.png" if big else "cell_%s.png") % key), (cx, cy))
+        d.text((cx + 6, cy + 3), "STRATEGY %d" % (i + 1), font=f_t1, fill=M.TXT)
+        if big and M.os.path.exists(M.os.path.join(M.OUT, "tf_%s.png" % tf)):
+            canvas.paste(img("tf_%s.png" % tf), (cx + 118 - 43, cy + 1))
+        elif not big:
+            _lbl = {"d1": "D1", "4h": "H4", "1h": "H1", "15m": "M15"}[tf]
+            tw = d.textlength(_lbl, font=f_t2)
+            d.text((cx + 112 - tw, cy + 4), _lbl, font=f_t2, fill=M.MUTED)
+        sy = 18 if big else 16
+        d.rectangle([cx + 7, cy + sy + 1, cx + 10, cy + sy + 4], fill=tcol[key])
+        d.text((cx + 13, cy + sy - 2), lab, font=f_t1, fill=tcol[key])
+        if val:
+            vc = M.GREEN if val.startswith("+") else (M.RED if val.startswith("-") else tcol[key])
+            tw = d.textlength(val, font=f_t2)
+            d.text((cx + 112 - tw, cy + sy - 2), val, font=f_t2, fill=vc)
+        if big:
+            oy = cy + 27
+            for (side, entry, sl, tp, trail) in orders[:2]:
+                is_buy = side == "BUY"
+                sc = M.GREEN if is_buy else M.RED
+                d.rectangle([cx + 7, oy, cx + 28, oy + 9], fill=(14, 44, 34) if is_buy else (52, 22, 28), outline=sc)
+                d.text((cx + 10, oy + 1), side, font=f_t3, fill=sc)
+                d.text((cx + 32, oy - 1), entry, font=f_t2, fill=M.TXT)
+                sl_txt = ("TSL " if trail else "SL  ") + sl
+                d.text((cx + 13, oy + 10), sl_txt, font=f_t5,
+                       fill=(163, 230, 53) if trail else M.MUTED)
+                d.text((cx + 13 + d.textlength(sl_txt, font=f_t5) + 7, oy + 10), "TP " + tp,
+                       font=f_t5, fill=M.MUTED)
+                oy += 17
+            if len(orders) == 1 and orders[0][4]:
+                d.text((cx + 7, cy + 46), "LOCK +224.0 pts", font=f_t5, fill=(163, 230, 53))
+        else:
+            if orders:
+                side, entry, sl, tp, trail = orders[0]
+                sc = M.GREEN if side == "BUY" else M.RED
+                d.rectangle([cx + 7, cy + 26, cx + 28, cy + 35], fill=(14, 44, 34) if side == "BUY" else (52, 22, 28), outline=sc)
+                d.text((cx + 10, cy + 27), side, font=f_t3, fill=sc)
+                d.text((cx + 32, cy + 25), entry, font=f_t2, fill=M.TXT)
+                sl_txt = ("TSL " if trail else "SL ") + sl
+                d.text((cx + 13, cy + 36), sl_txt, font=f_t5, fill=(163, 230, 53) if trail else M.MUTED)
+                d.text((cx + 13 + d.textlength(sl_txt, font=f_t5) + 7, cy + 36), "TP " + tp, font=f_t5, fill=M.MUTED)
 
     rows_btn = [["PAUSE", "LVLS ON", "CLS BUY", "CLS SELL"],
                 ["DEL PEND", "CLOSE ALL", "BE ALL", "TRAIL"]]
     for r, row in enumerate(rows_btn):
         for i, cap in enumerate(row):
-            canvas.paste(img("btn_%s_n.png" % M.slug(cap)), (18 + i * 92, 486 + r * 27))
-    canvas.paste(img("btn_reset_halt_resume_n.png"), (18, 540))
-    canvas.paste(img("btn_save_html_n.png"), (202, 540))
-    canvas.paste(img("btn_refresh_n.png"), (294, 540))
+            canvas.paste(img("btn_%s_n.png" % M.slug(cap)), (18 + i * 92, (546 if big else 486) + r * 27))
+    canvas.paste(img("btn_reset_halt_resume_n.png"), (18, (600 if big else 540)))
+    canvas.paste(img("btn_save_html_n.png"), (202, (600 if big else 540)))
+    canvas.paste(img("btn_refresh_n.png"), (294, (600 if big else 540)))
     canvas.paste(img("btn_minus_n.png"), (372, 8))
     canvas.paste(img("btn_minus_n.png"), (eq_x + EQ_W - 30, eq_y + 8))
     for i, (cap, off) in enumerate((("ALL", -178), ("TODAY", -132), ("HWM", -84))):
         canvas.paste(img("pill_%s_n.png" % M.slug(cap)), (eq_x + EQ_W - 10 + off, eq_y + 8))
-    d.text((18, 569), "MAGIC: 909090  |  LOT 0.01  |  HIGH profile", font=M.F(M.MONO, 8), fill=M.MUTED)
+    d.text((18, (629 if big else 569)), "MAGIC: 909090  |  LOT 0.01  |  HIGH profile", font=M.F(M.MONO, 8), fill=M.MUTED)
 
     # ---- PA row values (sample day data)
     data = ["2026.11.27", "2026.11.26", "2026.11.25", "2026.11.24", "2026.11.21", "2026.11.20",
@@ -277,6 +332,29 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
         for cx, (v, col) in zip(cols, vals):
             d.text((cx - d.textlength(v, font=fm), ry), v, font=fm, fill=col)
 
+    # ---- a few candles so the countdown label has a live candle to follow
+    import random as _r
+    _r.seed(7)
+    _px = 430
+    _p = 470
+    _last_x = _px
+    _stop = W - pa_w - 210
+    for _i in range(200):
+        _o = _p
+        _c = _p + _r.randint(-11, 11)
+        _h = min(_o, _c) - _r.randint(2, 9)
+        _l = max(_o, _c) + _r.randint(2, 9)
+        _x = _px + _i * 9
+        if _x > _stop:
+            break
+        _col = (34, 197, 94) if _c < _o else (239, 68, 68)
+        d.line([(_x, _h), (_x, _l)], fill=_col)
+        d.rectangle([_x - 2, min(_o, _c), _x + 2, max(_o, _c)], fill=_col)
+        _p = _c
+        _last_x = _x
+    d.line([(430, 470), (W - pa_w - 8, 470)], fill=(233, 196, 106), width=1)
+    # the price scale itself sits behind the analyser column, so no scale tag here
+
     # ---- equity curve plot
     cx0, cy0, cw, ch = eq_x + 12, eq_y + 34, EQ_W - 24, 168
     d.rectangle([cx0, cy0, cx0 + cw - 1, cy0 + ch - 1], fill=(20, 24, 36), outline=(54, 60, 78))
@@ -299,25 +377,21 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
         d.text((xx, eq_y + 213), lab, font=M.F(M.SANS_B, 7), fill=M.MUTED)
         d.text((xx, eq_y + 224), val, font=M.F(M.MONO_B, 9), fill=col)
 
-    # countdown card - same placement rules as RenderCandleCountdown
-    bw, bh = 118, 34
+    # countdown - BUILD 5.30: text only, 10 px right of the live candle, clamped
+    # to the free strip exactly like RenderCandleCountdown()
+    cd_txt = "M15  10:01"
+    f_cd = M.F(M.SANS_B, 11)
+    cd_bw = 112
     tier_c = pa_x <= eq_x + 4
-    left_lim = (eq_x + EQ_W + 10) if tier_c else (402 + 14)
-    right_lim = (pa_x - 10) if (pa_w >= 340 and not tier_c) else (W - 10)
-    if right_lim < left_lim + bw + 8:
-        right_lim = W - 10
-    bx = min(right_lim - bw, W - bw - 10)
-    if bx < left_lim:
-        bx = left_lim
-    by = (pa_h + 16) if tier_c else max(34, min(bot - bh - 30, 300))
-    if by + bh > bot - 8:
-        by = bot - bh - 8
-    d.rectangle([bx + 3, by + 3, bx + bw + 3, by + bh + 3], fill=(8, 10, 16))
-    d.rectangle([bx, by, bx + bw, by + bh], fill=(8, 22, 34), outline=(56, 189, 248))
-    d.rectangle([bx, by, bx + bw, by + 2], fill=(56, 189, 248))
-    d.rectangle([bx, by + bh - 3, bx + 48, by + bh], fill=(56, 189, 248))
-    d.text((bx + 8, by + 5), "M15 CLOSE", font=M.F(M.MONO_B, 7), fill=(150, 214, 240))
-    d.text((bx + 8, by + 16), "10:01", font=M.F(M.MONO_B, 10), fill=(125, 231, 255))
+    cd_left = (eq_x + EQ_W + 10) if tier_c else (402 + 14)
+    cd_right = (W - 10) if tier_c else (pa_x - 10)
+    if cd_right < cd_left + cd_bw + 8:
+        cd_right = W - 10
+    cbx = min(_last_x + 10, cd_right - cd_bw)
+    if cbx < cd_left:
+        cbx = cd_left
+    d.text((cbx + 1, 462), cd_txt, font=f_cd, fill=(6, 10, 18))
+    d.text((cbx, 461), cd_txt, font=f_cd, fill=(34, 211, 238))
 
     os.makedirs(BUILD, exist_ok=True)
     out = os.path.join(BUILD, name)

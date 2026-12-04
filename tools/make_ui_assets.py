@@ -242,8 +242,11 @@ def section_title(canvas, x, y, title, color=CYAN):
 # ---- HUD (left command panel) -------------------------------------------
 HUD_W, HUD_H = 402, 600
 
-def make_hud(halted=False):
-    W, H = HUD_W, HUD_H
+def make_hud(halted=False, big=False):
+    """big=True: strategy tiles are 70 px tall, everything below shifts 60 px."""
+    W = HUD_W
+    H = HUD_H + (60 if big else 0)
+    dy = 60 if big else 0
     acc = RED if halted else CYAN
     c = panel_shell(W, H, accent=acc)
 
@@ -260,11 +263,12 @@ def make_hud(halted=False):
     rrect(c, (134, 12, 170, 29), 8, (37, 99, 235), (29, 78, 216), border=(96, 165, 250))
     dtext(d, (141, 15), "PRO", F(SANS_B, 8), WHITE, tracking=0.8)
 
-    # clock container (vivid) - the live time text is drawn by the EA on top
-    glow(c, (248, 8, 366, 30), 9, (34, 211, 238), 90, 4)
-    rrect(c, (248, 8, 366, 30), 9, (23, 78, 116), (15, 47, 74), border=(56, 189, 248))
-    icon(c, (253, 12), 14, (125, 231, 255), "clock")
-    d.line([(270, 11), (270, 27)], fill=(56, 189, 248, 90))
+    # clock container (vivid) - the live date/time text is drawn by the EA on top
+    # BUILD 5.30: a little taller so the white date and the gold time both sit inside
+    glow(c, (246, 5, 368, 35), 10, (34, 211, 238), 95, 4)
+    rrect(c, (246, 5, 368, 35), 10, (23, 78, 116), (15, 47, 74), border=(56, 189, 248))
+    icon(c, (250, 11), 15, (125, 231, 255), "clock")
+    d.line([(268, 9), (268, 31)], fill=(56, 189, 248, 90))
 
     # KPI 2x2 (EA geometry: 10,36 / 205,36 / 10,90 / 205,90 - 187x48)
     kpi_card(c, 10, 36, 187, 48, GREEN,  "BALANCE")
@@ -281,18 +285,21 @@ def make_hud(halted=False):
     card(c, 10, 173, 382, 78)
     title_with_icon(c, 18, 178, "RISK LIMITS", (96, 165, 250), "shield", 13)
 
-    # strategy card (10,258 382x198)
-    card(c, 10, 258, 382, 198)
+    # strategy card (10,258 382x198 / 382x258)
+    card(c, 10, 258, 382, 198 + dy)
     title_with_icon(c, 18, 263, "STRATEGY MATRIX", (34, 211, 238), "grid", 13)
 
     # action card (10,463 382x126)
-    card(c, 10, 463, 382, 126)
-    title_with_icon(c, 18, 468, "ORDER EXECUTION", (167, 139, 250), "bolt", 13)
+    card(c, 10, 463 + dy, 382, 126)
+    title_with_icon(c, 18, 468 + dy, "ORDER EXECUTION", (167, 139, 250), "bolt", 13)
 
     # footer hairline
-    hairlines(c, 18, W - 18, 566, (30, 46, 72))
+    hairlines(c, 18, W - 18, 566 + dy, (30, 46, 72))
 
-    name = "hud_halt.png" if halted else "hud.png"
+    if big:
+        name = "hud_halt_big.png" if halted else "hud_big.png"
+    else:
+        name = "hud_halt.png" if halted else "hud.png"
     c.save(os.path.join(OUT, name))
     return c
 
@@ -520,6 +527,10 @@ def build_cells():
         img = make_cell(key, top, bg0, bg1, bd)
         p = os.path.join(OUT, f"cell_{key}.bmp".replace(".bmp", ".png"))
         img.save(p); made.append(p)
+        # 70 px tall twin for the big panel (two orders per tile)
+        img2 = make_cell(key, top, bg0, bg1, bd, h=70)
+        p2 = os.path.join(OUT, f"cell70_{key}.png")
+        img2.save(p2); made.append(p2)
     return made
 
 # ---- 3D progress bars ----------------------------------------------------
@@ -668,6 +679,7 @@ def draw_sample_eq(bg, ex, ey):
 # ----------------------------------------------------------------- main
 def main():
     make_hud(False); make_hud(True); make_hud_min(False); make_hud_min(True)
+    make_hud(False, True); make_hud(True, True)
     make_pa(True); make_pa(False); make_pa_min()
     make_eq(); make_eq_min()
     made = build_buttons() + build_cells() + build_bars()
