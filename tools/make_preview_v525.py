@@ -54,6 +54,11 @@ def layout(w, h, price="3421.55", reserve=False):
     px = cw - pw
     pa_h = bot
     narrow = cw - eq_right - 12
+    eq_w = EQ_W
+    if narrow < 380 and (cw - eq_x - 12 - 415) >= 380:   # BUILD 5.39 narrow equity skin
+        eq_w = 415
+        eq_right = eq_x + eq_w
+        narrow = cw - eq_right - 12
     if narrow >= PA_W:                     # tier A: full 566 column
         pw = PA_W
         px = cw - pw
@@ -71,13 +76,13 @@ def layout(w, h, price="3421.55", reserve=False):
     rows_area = pa_h - PA_HEAD_H - PA_FOOT_H
     rows = min(30, max(3, rows_area // 24))
     pitch = rows_area / float(rows)
-    return bot, left, eq_x, eq_y, px, pw, pa_h, rows, pitch, pa_h - PA_FOOT_H
+    return bot, left, eq_x, eq_y, px, pw, pa_h, rows, pitch, pa_h - PA_FOOT_H, eq_w
 
 
 def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
     global W, H
     W, H = w, h
-    bot, left, eq_x, eq_y, pa_x, pa_w, pa_h, rows, pitch, foot_y = layout(cw_used or W, H)
+    bot, left, eq_x, eq_y, pa_x, pa_w, pa_h, rows, pitch, foot_y, eq_w = layout(cw_used or W, H)
     hud_h = bot
     skin_pa = (pa_w == PA_W)
 
@@ -90,7 +95,7 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
     # ---- main panel
     stack(canvas, 0, 0, "hud_top_big.png" if big else "hud_top.png", "hud_body.png", "hud_cap.png", hud_h)
     # ---- equity panel (untouched 486x250)
-    canvas.paste(img("eq.png"), (eq_x, eq_y))
+    canvas.paste(img("eq_n.png" if eq_w == 415 else "eq.png"), (eq_x, eq_y))
     # ---- profit analyser (slices when full width, vector card when narrowed)
     if skin_pa:
         canvas.paste(img("pa_head.png"), (pa_x, 0))
@@ -166,7 +171,7 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
             d.text((384 - vw, ry), val, font=M.F(M.MONO_B, 8), fill=M.TXT)
             d.line([(18, ry + 17), (384, ry + 17)], fill=(24, 34, 52))
             ry += pitch_e
-    d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.38", font=M.F(M.MONO, 7), fill=(96, 110, 132))
+    d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.39", font=M.F(M.MONO, 7), fill=(96, 110, 132))
 
     # PA subtitle + totals + footnote
     if not pa_narrow:
@@ -327,9 +332,9 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
     canvas.paste(img("btn_save_html_n.png"), (202, (600 if big else 540)))
     canvas.paste(img("btn_refresh_n.png"), (294, (600 if big else 540)))
     canvas.paste(img("btn_minus_n.png"), (372, 8))
-    canvas.paste(img("btn_minus_n.png"), (eq_x + EQ_W - 30, eq_y + 8))
+    canvas.paste(img("btn_minus_n.png"), (eq_x + eq_w - 30, eq_y + 8))
     for i, (cap, off) in enumerate((("ALL", -178), ("TODAY", -132), ("HWM", -84))):
-        canvas.paste(img("pill_%s_n.png" % M.slug(cap)), (eq_x + EQ_W - 10 + off, eq_y + 8))
+        canvas.paste(img("pill_%s_n.png" % M.slug(cap)), (eq_x + eq_w - 10 + off, eq_y + 8))
     d.text((18, (629 if big else 569)), "MAGIC: 909090  |  LOT 0.01  |  HIGH profile", font=M.F(M.MONO, 8), fill=M.MUTED)
 
     # ---- PA row values (sample day data)
@@ -386,7 +391,7 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
     # the price scale itself sits behind the analyser column, so no scale tag here
 
     # ---- equity curve plot
-    cx0, cy0, cw, ch = eq_x + 12, eq_y + 34, EQ_W - 24, 168
+    cx0, cy0, cw, ch = eq_x + 12, eq_y + 34, eq_w - 24, 168
     d.rectangle([cx0, cy0, cx0 + cw - 1, cy0 + ch - 1], fill=(20, 24, 36), outline=(54, 60, 78))
     for g in range(5):
         yy = cy0 + 24 + int(g * (ch - 44) / 4)
@@ -403,7 +408,7 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
     d.text((cx0 + cw - 8 - tw, cy0 + 4), "+974.42% | PF 1.31", font=M.F(M.MONO_B, 8), fill=M.GREEN)
     for i, (lab, val, col) in enumerate((("NET GAIN", "+$1,948.83", M.GREEN), ("ROI", "+974.42%", M.GREEN),
                                          ("MAX DD", "22.03%", M.RED), ("WIN RATE", "76.3%", M.CYAN))):
-        xx = eq_x + 20 + i * ((EQ_W - 24) // 4)
+        xx = eq_x + 20 + i * ((eq_w - 24) // 4)
         d.text((xx, eq_y + 213), lab, font=M.F(M.SANS_B, 7), fill=M.MUTED)
         d.text((xx, eq_y + 224), val, font=M.F(M.MONO_B, 9), fill=col)
 
@@ -413,7 +418,7 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
     f_cd = M.F(M.SANS_B, 11)
     cd_bw = 112
     tier_c = pa_x <= eq_x + 4
-    cd_left = (eq_x + EQ_W + 10) if tier_c else (402 + 14)
+    cd_left = (eq_x + eq_w + 10) if tier_c else (402 + 14)
     cd_right = (W - 10) if tier_c else (pa_x - 10)
     if cd_right < cd_left + cd_bw + 8:
         cd_right = W - 10
@@ -446,8 +451,8 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
 
 if __name__ == "__main__":
     main(1231, 776, "v537_1231x776.png")      # real chart area of a 1280x800 window
-    main(1362, 624, "v538_1362x624.png", cw_used=1311)
-    main(1382, 737, "v538_1382x737.png", cw_used=1236)
+    main(1362, 624, "v539_1362x624.png", cw_used=1311)
+    main(1382, 737, "v539_1382x737.png", cw_used=1236)
     main(1280, 610, "v538_1280x610.png", cw_used=1229)      # real chart area of a 1366x768 laptop
     main(1920, 1080, "v537_1920x1080.png", cw_used=1851)    # 1080p
     main(1366, 768, "v538_1366x768.png", cw_used=1315)

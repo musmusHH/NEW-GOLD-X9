@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.38"
+#property version   "5.39"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.38 - wide analyser card above the curve when the right column would be too tight"
+#property description "BUILD 5.39 - narrow equity skin frees room so the analyser keeps its 7 columns on the right"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -194,6 +194,7 @@ extern double           InpMaxLossPerTradeUSD  = 14.0;           // Hard money s
 //--- Equity Curve & Profit Analyser Constants
 #define EQ_MAX_POINTS    500
 #define EQ_PANEL_W       486
+#define EQ_NARROW_W      415   // BUILD 5.39: narrow equity card so the analyser keeps its 7 columns
 #define EQ_PANEL_H       250
 #define EQ_BMP_W         462
 #define EQ_BMP_H         168
@@ -287,6 +288,7 @@ int               m_last_chart_h         = 0;
 int               m_lay_bot             = 0;     // common bottom line of HUD / EQ / PA
 int               m_lay_hud_h           = 600;
 int               m_lay_eq_x            = 0;
+int                 m_lay_eq_w             = 486;   // BUILD 5.39 dynamic equity width
 int               m_lay_eq_y            = 0;
 int               m_lay_pa_x            = 0;
 int               m_lay_pa_w            = PA_PANEL_W;
@@ -604,7 +606,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Gold X9 EA MT4 v5.38 (wide analyser card) Initialized.");
+   Print("Gold X9 EA MT4 v5.39 (narrow equity skin, 7-column analyser) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2423,10 +2425,20 @@ void LayoutRecalc()
    //--- 1920x1080 desktop both get a sane picture, and never an overlap.
    int pw = PA_PANEL_W;
    int px = cw - pw;
-   int eq_right = m_lay_eq_x + EQ_PANEL_W;
+   //--- BUILD 5.39: if the right-hand column would be too tight for the seven
+   //--- analyser columns, the equity card switches to its 415 px skin so the
+   //--- column keeps real width instead of being squeezed.
+   m_lay_eq_w = EQ_PANEL_W;
+   int eq_right = m_lay_eq_x + m_lay_eq_w;
    int pa_h = m_lay_bot - InpPaPanelY;
 
    int narrow = cw - eq_right - LAYOUT_GAP;
+   if(narrow < 380 && (cw - m_lay_eq_x - LAYOUT_GAP - EQ_NARROW_W) >= 380)
+    {
+      m_lay_eq_w = EQ_NARROW_W;
+      eq_right   = m_lay_eq_x + m_lay_eq_w;
+      narrow     = cw - eq_right - LAYOUT_GAP;
+    }
    //--- BUILD 5.37: the analyser is a FULL-HEIGHT column on the right (the
    //--- layout of the picture the user approved): top of the chart down to the
    //--- shared bottom line, 399 px on his 1362 px chart, all seven columns.
@@ -3056,7 +3068,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.38", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.39", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
@@ -3256,7 +3268,7 @@ void RenderEquityCurvePanel()
    if(chart_w <= 0) chart_w = 1280;
    if(chart_h <= 0) chart_h = 760;
 
-   int ew = EQ_PANEL_W;
+   int ew = m_lay_eq_w;                       // BUILD 5.39: 486 or the 415 px skin
    int eh = m_eq_minimized ? 34 : EQ_PANEL_H;
    //--- BUILD 5.25: 486x250 untouched, but anchored bottom-LEFT right after the
    //--- main panel; its bottom edge lands on the shared bottom line.
@@ -3289,10 +3301,10 @@ void RenderEquityCurvePanel()
       double roi_min    = (base_eq > 0.0) ? ((closed_cur - base_eq) / base_eq) * 100.0 : 0.0;
       color  roi_clr    = (roi_min >= 0.0) ? CLR_POSITIVE : CLR_NEGATIVE;
 
-      if(InpUseImageSkin && ew == EQ_PANEL_W)
+      if(InpUseImageSkin && (ew == EQ_PANEL_W || ew == EQ_NARROW_W))
         {
          SkinCleanOnce();
-         SkinImage(GUI_EQ_PREFIX + "SkinBg", ex, ey, ew, eh, SkinPath("eq_min.png"));
+         SkinImage(GUI_EQ_PREFIX + "SkinBg", ex, ey, ew, eh, SkinPath(ew == EQ_NARROW_W ? "eq_min_n.png" : "eq_min.png"));
          ObjectDelete(0, GUI_EQ_PREFIX + "Title");
         }
       else
@@ -3308,11 +3320,11 @@ void RenderEquityCurvePanel()
      }
 
    //--- Expanded Panel Frame: Solid Raised + Emerald Neon Halo + 3px Accent Bar
-   bool skin_eq = (InpUseImageSkin && ew == EQ_PANEL_W);
+   bool skin_eq = (InpUseImageSkin && (ew == EQ_PANEL_W || ew == EQ_NARROW_W));
    if(skin_eq)
      {
       SkinCleanOnce();
-      SkinImage(GUI_EQ_PREFIX + "SkinBg", ex, ey, ew, eh, SkinPath("eq.png"));
+      SkinImage(GUI_EQ_PREFIX + "SkinBg", ex, ey, ew, eh, SkinPath(ew == EQ_NARROW_W ? "eq_n.png" : "eq.png"));
       ObjectDelete(0, GUI_EQ_PREFIX + "Title");
      }
    else
@@ -4727,7 +4739,7 @@ void RenderCandleCountdown()
    if(tier_c)
      {
       //--- analyser owns the whole top strip: use the free window right of the EQ card
-      left_lim = m_lay_eq_x + EQ_PANEL_W + 10;
+      left_lim = m_lay_eq_x + m_lay_eq_w + 10;
       if(left_lim + bw + 8 > chart_w) left_lim = InpPanelX + 402 + 14;
      }
    else if(m_lay_pa_w >= 340)
@@ -4745,7 +4757,7 @@ void RenderCandleCountdown()
 
    //--- vertical: follow the price line, never cover the equity panel
    int target = ys - bh / 2;
-   if(bx < m_lay_eq_x + EQ_PANEL_W + 8 && target + bh > m_lay_eq_y - 6)
+   if(bx < m_lay_eq_x + m_lay_eq_w + 8 && target + bh > m_lay_eq_y - 6)
       target = m_lay_eq_y - bh - 6;
    if(target < 34)                target = 34;
    if(target > m_lay_bot - bh - 8) target = m_lay_bot - bh - 8;
