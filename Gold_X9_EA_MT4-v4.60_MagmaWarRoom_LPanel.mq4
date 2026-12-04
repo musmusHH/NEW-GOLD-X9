@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.41"
+#property version   "5.42"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.41 - equity card glued to the HUD, analyser shifted 40 px left of the chart border"
+#property description "BUILD 5.42 - analyser fits inside the plot area, minimise button always visible"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -123,7 +123,7 @@ extern int              InpPanelX              = 0;              // Left Panel X
 extern int              InpPanelY              = 0;              // Left Panel Y Position (Pixels)
 extern int              InpEqPanelMarginX      = 0;              // Right Panels Right Margin (Pixels)
 extern int              InpEqGapX              = 4;              // BUILD 5.41: equity card hugs the HUD
-extern int              InpPaRightInset        = 40;             // BUILD 5.41: analyser stops 40 px before the chart border
+extern int              InpPaRightInset        = 8;              // BUILD 5.42: small margin so the - button stays visible
 extern int              InpEqPanelMarginY      = 0;              // Equity Panel Bottom Margin (Pixels)
 extern int              InpPaPanelY            = 0;              // Profit Analyser Top Y Position (Pixels)
 extern bool             InpReservePriceScale   = false;          // MT4 already leaves the price scale out of the chart width
@@ -608,7 +608,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Gold X9 EA MT4 v5.41 (panels shifted left) Initialized.");
+   Print("Gold X9 EA MT4 v5.42 (analyser inside the plot area) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2406,7 +2406,8 @@ void LayoutRecalc()
    m_lay_scale = scale_w;
    m_lay_cw    = cw_raw;                           // BUILD 5.32: the RAW width,
    m_lay_ch    = ch;                               // otherwise the watchdog saw a
-   int cw = cw_raw + scale_w - InpEqPanelMarginX;    // BUILD 5.40: extend under the scale  // "change" on every single call
+   int cw = cw_raw - InpEqPanelMarginX;              // BUILD 5.42: never past the plot edge
+   m_lay_scale = scale_w;  // "change" on every single call
    if(cw < 600) cw = 600;                          // and re-painted the panel forever
 
    //--- the common bottom line: chart bottom (margin input, default 0)
@@ -3072,7 +3073,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.41", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.42", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
