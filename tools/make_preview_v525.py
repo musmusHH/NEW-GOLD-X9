@@ -57,7 +57,7 @@ def layout(w, h, price="3421.55", reserve=False):
     if narrow >= PA_W:                     # tier A: full 566 column
         pw = PA_W
         px = cw - pw
-    elif narrow >= 290:                    # tier B: narrow column, same bottom line
+    elif narrow >= 380:                    # tier B: narrow column, same bottom line
         pw = narrow
         px = cw - pw
     else:                                  # tier C: stack above the EQ card, full width
@@ -166,7 +166,7 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
             d.text((384 - vw, ry), val, font=M.F(M.MONO_B, 8), fill=M.TXT)
             d.line([(18, ry + 17), (384, ry + 17)], fill=(24, 34, 52))
             ry += pitch_e
-    d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.37", font=M.F(M.MONO, 7), fill=(96, 110, 132))
+    d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.38", font=M.F(M.MONO, 7), fill=(96, 110, 132))
 
     # PA subtitle + totals + footnote
     if not pa_narrow:
@@ -446,7 +446,8 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
 
 if __name__ == "__main__":
     main(1231, 776, "v537_1231x776.png")      # real chart area of a 1280x800 window
-    main(1362, 624, "v537_1362x624.png", cw_used=1311)
-    main(1280, 610, "v537_1280x610.png", cw_used=1229)      # real chart area of a 1366x768 laptop
+    main(1362, 624, "v538_1362x624.png", cw_used=1311)
+    main(1382, 737, "v538_1382x737.png", cw_used=1236)
+    main(1280, 610, "v538_1280x610.png", cw_used=1229)      # real chart area of a 1366x768 laptop
     main(1920, 1080, "v537_1920x1080.png", cw_used=1851)    # 1080p
-    main(1366, 768, "v537_1366x768.png", cw_used=1315)
+    main(1366, 768, "v538_1366x768.png", cw_used=1315)

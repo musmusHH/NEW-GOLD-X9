@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.37"
+#property version   "5.38"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.37 - full-height analyser column on the right, seven columns, all data visible"
+#property description "BUILD 5.38 - wide analyser card above the curve when the right column would be too tight"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -604,7 +604,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Gold X9 EA MT4 v5.37 (full-height analyser column) Initialized.");
+   Print("Gold X9 EA MT4 v5.38 (wide analyser card) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2435,8 +2435,8 @@ void LayoutRecalc()
       pw = PA_PANEL_W;
       px = cw - pw;
      }
-   else if(narrow >= 290)
-     {                                         // TIER B: narrow column, vector skins, SAME bottom line
+   else if(narrow >= 380)
+     {                                         // TIER B: narrow column (>=380 keeps 7 columns)
       pw = narrow;
       px = cw - pw;
      }
@@ -3056,7 +3056,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.37", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.38", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
