@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.34"
+#property version   "5.35"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.34 - full 7-column analyser on the real 1362x632 chart, never vanishes"
+#property description "BUILD 5.35 - geometry back to the 5.27 reference (399 px analyser, 7 columns, one bottom line)"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -124,7 +124,7 @@ extern int              InpPanelY              = 0;              // Left Panel Y
 extern int              InpEqPanelMarginX      = 0;              // Right Panels Right Margin (Pixels)
 extern int              InpEqPanelMarginY      = 0;              // Equity Panel Bottom Margin (Pixels)
 extern int              InpPaPanelY            = 0;              // Profit Analyser Top Y Position (Pixels)
-extern bool             InpReservePriceScale   = true;           // Keep the price scale visible (panels stop before it)
+extern bool             InpReservePriceScale   = false;          // MT4 already leaves the price scale out of the chart width
 extern bool             InpPaShowPeriodStats   = true;           // Profit Analyser: Day/Week/Month/Total Analytics Block
 extern bool             InpShowCandleCountdown = true;           // Candle Countdown Box (Solid Raised, Follows Current Candle)
 extern string           InpHeader0b            = "--- Image Skin (3D Bitmap UI) ---";
@@ -604,7 +604,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Gold X9 EA MT4 v5.34 (7-column analyser, stable repaint) Initialized.");
+   Print("Gold X9 EA MT4 v5.35 (5.27 reference geometry) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -3053,7 +3053,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.34", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.35", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block

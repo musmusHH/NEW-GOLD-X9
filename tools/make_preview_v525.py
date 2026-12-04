@@ -41,14 +41,14 @@ def stack(canvas, x, y, top, body, cap, total_h, tile=96):
     canvas.paste(img(cap), (x, cap_y))
 
 
-def layout(w, h, price="3421.55"):
+def layout(w, h, price="3421.55", reserve=False):
     """Mirror of LayoutRecalc() in the EA."""
     bot = h - 2
     left = 402 + 12
     eq_x, eq_y = left, bot - EQ_H
     eq_right = eq_x + EQ_W
     # BUILD 5.31: the price scale stays visible, panels stop before it
-    scale_w = max(46, min(96, len(price) * 7 + 22))
+    scale_w = max(46, min(96, len(price) * 7 + 22)) if reserve else 0
     cw = w - scale_w
     pw = PA_W
     px = cw - pw
@@ -74,10 +74,10 @@ def layout(w, h, price="3421.55"):
     return bot, left, eq_x, eq_y, px, pw, pa_h, rows, pitch, pa_h - PA_FOOT_H
 
 
-def main(w=1600, h=900, name="v526_1600x900.png"):
+def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
     global W, H
     W, H = w, h
-    bot, left, eq_x, eq_y, pa_x, pa_w, pa_h, rows, pitch, foot_y = layout(W, H)
+    bot, left, eq_x, eq_y, pa_x, pa_w, pa_h, rows, pitch, foot_y = layout(cw_used or W, H)
     hud_h = bot
     skin_pa = (pa_w == PA_W)
 
@@ -166,7 +166,7 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
             d.text((384 - vw, ry), val, font=M.F(M.MONO_B, 8), fill=M.TXT)
             d.line([(18, ry + 17), (384, ry + 17)], fill=(24, 34, 52))
             ry += pitch_e
-    d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.34", font=M.F(M.MONO, 7), fill=(96, 110, 132))
+    d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.35", font=M.F(M.MONO, 7), fill=(96, 110, 132))
 
     # PA subtitle + totals + footnote
     if not pa_narrow:
@@ -407,6 +407,20 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
     d.text((cbx + 1, 462), cd_txt, font=f_cd, fill=(6, 10, 18))
     d.text((cbx, 461), cd_txt, font=f_cd, fill=(34, 211, 238))
 
+    # ---- the terminal's own price scale strip (right of the chart width MT4 reports)
+    if cw_used and cw_used < W:
+        d.rectangle([cw_used, 0, W - 1, H - 1], fill=(19, 23, 34))
+        d.line([(cw_used, 0), (cw_used, H)], fill=(42, 50, 68))
+        _p = 3842.810
+        _yy = 10
+        while _yy < H - 14:
+            _txt = "%.3f" % _p
+            d.text((cw_used + 5, _yy), _txt, font=M.F(M.MONO, 8), fill=(139, 149, 168))
+            _p -= 13.7
+            _yy += 35
+        d.rectangle([cw_used, 300, W - 1, 316], fill=(233, 196, 106))
+        d.text((cw_used + 5, 302), "3761.050", font=M.F(M.MONO_B, 8), fill=(20, 24, 34))
+
     os.makedirs(BUILD, exist_ok=True)
     out = os.path.join(BUILD, name)
     canvas.save(out)
@@ -415,8 +429,8 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
 
 
 if __name__ == "__main__":
-    main(1231, 776, "v534_1231x776.png")      # real chart area of a 1280x800 window
-    main(1362, 624, "v534_1362x624.png")
-    main(1280, 610, "v534_1280x610.png")      # real chart area of a 1366x768 laptop
-    main(1920, 1080, "v534_1920x1080.png")    # 1080p
-    main(1366, 768, "v534_1366x768.png")
+    main(1231, 776, "v535_1231x776.png")      # real chart area of a 1280x800 window
+    main(1362, 624, "v535_1362x624.png", cw_used=1311)
+    main(1280, 610, "v535_1280x610.png")      # real chart area of a 1366x768 laptop
+    main(1920, 1080, "v535_1920x1080.png", cw_used=1851)    # 1080p
+    main(1366, 768, "v535_1366x768.png", cw_used=1315)
