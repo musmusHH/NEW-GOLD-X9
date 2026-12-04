@@ -64,6 +64,10 @@ def layout(w, h, price="3421.55"):
         px = eq_x
         pw = max(300, min(900, cw - px))
         pa_h = eq_y - 10
+    if pw < 280:                           # BUILD 5.33: the analyser never vanishes
+        px = eq_x
+        pw = max(300, min(900, cw - px))
+        pa_h = eq_y - 10
     rows_area = pa_h - PA_HEAD_H - PA_FOOT_H
     rows = min(30, max(3, rows_area // 24))
     pitch = rows_area / float(rows)
@@ -162,7 +166,7 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
             d.text((384 - vw, ry), val, font=M.F(M.MONO_B, 8), fill=M.TXT)
             d.line([(18, ry + 17), (384, ry + 17)], fill=(24, 34, 52))
             ry += pitch_e
-    d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.30", font=M.F(M.MONO, 7), fill=(96, 110, 132))
+    d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.33", font=M.F(M.MONO, 7), fill=(96, 110, 132))
 
     # PA subtitle + totals + footnote
     if not pa_narrow:
@@ -411,7 +415,8 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
 
 
 if __name__ == "__main__":
-    main(1231, 776, "v531_1231x776.png")      # real chart area of a 1280x800 window
-    main(1280, 800, "v531_1280x800.png")      # real chart area of a 1366x768 laptop
-    main(1920, 1080, "v531_1920x1080.png")    # 1080p
-    main(1366, 768, "v531_1366x768.png")
+    main(1231, 776, "v533_1231x776.png")      # real chart area of a 1280x800 window
+    main(1280, 800, "v533_1280x800.png")
+    main(1280, 610, "v533_1280x610.png")      # real chart area of a 1366x768 laptop
+    main(1920, 1080, "v533_1920x1080.png")    # 1080p
+    main(1366, 768, "v533_1366x768.png")

@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.32"
+#property version   "5.33"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.32 - no repaint loop, timeframe chips on every tile, narrow analyser restored"
+#property description "BUILD 5.33 - analyser can never vanish, tier fallback, stable repaint"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -604,7 +604,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Gold X9 EA MT4 v5.32 (stable repaint, chip icons on every tile) Initialized.");
+   Print("Gold X9 EA MT4 v5.33 (analyser fallback, stable repaint) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2445,15 +2445,19 @@ void LayoutRecalc()
       if(pw < 300) pw = 300;
       pa_h = m_lay_eq_y - 10 - InpPaPanelY;
      }
-   m_lay_pa_x = px;
-   if(pw < 340)
+   //--- BUILD 5.33: the analyser must NEVER disappear.  If the right column
+   //--- is too narrow for its columns, fall back to the wide card above the
+   //--- equity curve instead of zeroing the panel out (that is what removed it
+   //--- on a 1280 px wide chart after the price-scale reserve was added).
+   if(pw < 280)
      {
-      m_lay_pa_w     = 0;
-      m_lay_pa_h     = 0;
-      m_lay_pa_rows  = 5;
-      m_lay_pa_pitch = 24.0;
-      return;
+      px = m_lay_eq_x;
+      pw = cw - px;
+      if(pw > 900) pw = 900;
+      if(pw < 300) pw = 300;
+      pa_h = m_lay_eq_y - 10 - InpPaPanelY;
      }
+   m_lay_pa_x = px;
    m_lay_pa_w = pw;
    m_lay_pa_h = pa_h;
    if(m_lay_pa_h > m_lay_bot - InpPaPanelY)   // never run past the shared bottom line
@@ -3049,7 +3053,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.32", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.33", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
