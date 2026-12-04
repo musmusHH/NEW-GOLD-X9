@@ -112,7 +112,7 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
         dd.rectangle([pa_x + 10, foot_y + 52, pa_x + pa_w - 10, foot_y + 54], fill=M.VIOLET)
 
     cw2 = pa_w - 20
-    pa_narrow = pa_w < 400
+    pa_narrow = pa_w < 350
     if pa_narrow:
         colfrac = (0.44000, 0.73000, 0.99000)
     else:
@@ -166,7 +166,7 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
             d.text((384 - vw, ry), val, font=M.F(M.MONO_B, 8), fill=M.TXT)
             d.line([(18, ry + 17), (384, ry + 17)], fill=(24, 34, 52))
             ry += pitch_e
-    d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.33", font=M.F(M.MONO, 7), fill=(96, 110, 132))
+    d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.34", font=M.F(M.MONO, 7), fill=(96, 110, 132))
 
     # PA subtitle + totals + footnote
     if not pa_narrow:
@@ -415,8 +415,8 @@ def main(w=1600, h=900, name="v526_1600x900.png"):
 
 
 if __name__ == "__main__":
-    main(1231, 776, "v533_1231x776.png")      # real chart area of a 1280x800 window
-    main(1280, 800, "v533_1280x800.png")
-    main(1280, 610, "v533_1280x610.png")      # real chart area of a 1366x768 laptop
-    main(1920, 1080, "v533_1920x1080.png")    # 1080p
-    main(1366, 768, "v533_1366x768.png")
+    main(1231, 776, "v534_1231x776.png")      # real chart area of a 1280x800 window
+    main(1362, 624, "v534_1362x624.png")
+    main(1280, 610, "v534_1280x610.png")      # real chart area of a 1366x768 laptop
+    main(1920, 1080, "v534_1920x1080.png")    # 1080p
+    main(1366, 768, "v534_1366x768.png")

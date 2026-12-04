@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.33"
+#property version   "5.34"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.33 - analyser can never vanish, tier fallback, stable repaint"
+#property description "BUILD 5.34 - full 7-column analyser on the real 1362x632 chart, never vanishes"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -604,7 +604,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Gold X9 EA MT4 v5.33 (analyser fallback, stable repaint) Initialized.");
+   Print("Gold X9 EA MT4 v5.34 (7-column analyser, stable repaint) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -3053,7 +3053,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.33", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.34", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
@@ -4366,7 +4366,9 @@ void RenderProfitAnalyserPanel()
       //--- Header
       CreateOrUpdateText(GUI_PA_PREFIX + "Title", "PROFIT ANALYSER", px + 12, py + 10, CLR_WHITE, 9, true, "Segoe UI");
      }
-   bool pa_narrow = (pw < 400);           // four-column layout for a tier B panel
+   //--- BUILD 5.34: the seven columns fit from 350 px up (a 1362 px chart gives
+   //--- a 379 px analyser), so the full table stays exactly as in 5.27
+   bool pa_narrow = (pw < 350);           // four-column layout only for a tiny column
    CreateOrUpdateText(GUI_PA_PREFIX + "Sub", StringFormat("LAST %d TRADING DAYS  |  NEWEST FIRST", rows),
                       px + (skin_pa ? 33 : 12), py + (skin_pa ? 24 : 22), InpPanelMutedColor, 7, false, "Consolas");
    color hdr_tot_clr = (m_pa_total_profit >= 0.0) ? CLR_POSITIVE : CLR_NEGATIVE;
