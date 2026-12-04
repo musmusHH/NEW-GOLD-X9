@@ -54,9 +54,14 @@ def layout(w, h, price="3421.55", reserve=False):
     px = cw - pw
     pa_h = bot
     narrow = cw - eq_right - 12
+    stack_h = eq_y - 10 - 0
     if narrow >= PA_W:                     # tier A: full 566 column
         pw = PA_W
         px = cw - pw
+    elif cw >= PA_W + 320 and stack_h >= PA_HEAD_H + PA_FOOT_H + 40:
+        pw = PA_W                         # tier D: full card above the EQ (5.27 look)
+        px = cw - pw
+        pa_h = stack_h
     elif narrow >= 290:                    # tier B: narrow column, same bottom line
         pw = narrow
         px = cw - pw
@@ -166,7 +171,7 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
             d.text((384 - vw, ry), val, font=M.F(M.MONO_B, 8), fill=M.TXT)
             d.line([(18, ry + 17), (384, ry + 17)], fill=(24, 34, 52))
             ry += pitch_e
-    d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.35", font=M.F(M.MONO, 7), fill=(96, 110, 132))
+    d.text((20, hud_h - 22), "GOLD X9  |  BUILD 5.36", font=M.F(M.MONO, 7), fill=(96, 110, 132))
 
     # PA subtitle + totals + footnote
     if not pa_narrow:
@@ -198,6 +203,22 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
             d.text((x - d.textlength(nm, font=M.F(M.SANS_B, 7)), foot_y + 72), nm, font=M.F(M.SANS_B, 7), fill=M.MUTED)
         d.text((pa_x + 10 + sum_w - 8 - d.textlength("MAX DD", font=M.F(M.SANS_B, 7)), foot_y + 72),
                "MAX DD", font=M.F(M.SANS_B, 7), fill=M.MUTED)
+        for i, (nm, net, tr, wl, pf, ls, dd2) in enumerate((
+                ("TODAY", "+$33.55", "8", "6/2", "1.76", "8/0", "-$37.40"),
+                ("THIS WEEK", "+$30.73", "31", "25/6", "1.27", "23/8", "-$63.29"),
+                ("THIS MONTH", "+$55.95", "21", "17/4", "1.82", "13/8", "-$58.35"),
+                ("TOTAL", "+$142.93", "50", "39/11", "2.12", "39/11", "-$63.29"))):
+            yy = foot_y + 72 + 16 + i * 17
+            d.text((pa_x + 20, yy), nm, font=M.F(M.MONO_B, 9), fill=M.TXT if nm != "TOTAL" else M.WHITE)
+            netc = M.GREEN if net.startswith("+") else M.RED
+            for frac, v2, col in ((0.36, net, netc), (0.48, tr, M.TXT),
+                                  (0.60, wl, M.TXT), (0.70, pf, M.TXT), (0.82, ls, (240, 200, 200))):
+                x = pa_x + 10 + int(sum_w * frac) - d.textlength(v2, font=M.F(M.MONO_B, 9))
+                d.text((x, yy), v2, font=M.F(M.MONO_B, 9), fill=col)
+            x = pa_x + 10 + sum_w - 8 - d.textlength(dd2, font=M.F(M.MONO_B, 9))
+            d.text((x, yy), dd2, font=M.F(M.MONO_B, 9), fill=M.RED)
+    if skin_pa:
+        # the static table chrome lives in pa_foot.bmp, the EA still prints the values
         for i, (nm, net, tr, wl, pf, ls, dd2) in enumerate((
                 ("TODAY", "+$33.55", "8", "6/2", "1.76", "8/0", "-$37.40"),
                 ("THIS WEEK", "+$30.73", "31", "25/6", "1.27", "23/8", "-$63.29"),
