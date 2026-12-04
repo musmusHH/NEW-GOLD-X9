@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Gold X9 System"
 #property link      "https://example.com"
-#property version   "5.36"
+#property version   "5.37"
 #property strict
 #property description "Gold X9 Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "BUILD 5.36 - analyser keeps its full 566 px card above the equity panel (5.27 layout)"
+#property description "BUILD 5.37 - full-height analyser column on the right, seven columns, all data visible"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -604,7 +604,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Gold X9 EA MT4 v5.36 (full-width analyser card) Initialized.");
+   Print("Gold X9 EA MT4 v5.37 (full-height analyser column) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2427,21 +2427,13 @@ void LayoutRecalc()
    int pa_h = m_lay_bot - InpPaPanelY;
 
    int narrow = cw - eq_right - LAYOUT_GAP;
-   //--- BUILD 5.36: the 5.27 reference layout.  The full 566 px card is kept
-   //--- whenever the chart can host it; when it cannot stand next to the equity
-   //--- card, it is stacked ABOVE it on the right instead of being squeezed
-   //--- into a thin 300 px column (that is what hid three columns).
-   int stack_h = m_lay_eq_y - 10 - InpPaPanelY;
+   //--- BUILD 5.37: the analyser is a FULL-HEIGHT column on the right (the
+   //--- layout of the picture the user approved): top of the chart down to the
+   //--- shared bottom line, 399 px on his 1362 px chart, all seven columns.
    if(narrow >= PA_PANEL_W)
      {                                         // TIER A: full 566 column, bitmap skins
       pw = PA_PANEL_W;
       px = cw - pw;
-     }
-   else if(cw >= PA_PANEL_W + 320 && stack_h >= PA_HEAD_H + PA_FOOT_H + 40)
-     {                                         // TIER D: full 566 card, right, above the EQ
-      pw   = PA_PANEL_W;
-      px   = cw - pw;
-      pa_h = stack_h;
      }
    else if(narrow >= 290)
      {                                         // TIER B: narrow column, vector skins, SAME bottom line
@@ -3064,7 +3056,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.36", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "GOLD X9  |  BUILD 5.37", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
