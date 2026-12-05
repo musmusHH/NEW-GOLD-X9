@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.50"
+#property version   "5.51"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.50 VAULT: state icons on tiles, violet analyser tab"
+#property description "Z9 DZ-Trader PRO - BUILD 5.51 concept C: KPI card grid, round chart buttons, isolated Images folder"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -616,7 +616,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.50 (VAULT skin) Initialized.");
+   Print("Z9 DZ-Trader PRO v5.51 (concept C) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2424,11 +2424,23 @@ void RenderTopStrip()
    //--- chart controls, docked at the right end of the strip
    int bw = 24, bh = 20, gap = 4;
    int bx = x + w - (5 * bw + 4 * gap) - 8;
-   CreateOrUpdateButtonEx(GUI_TOP_PREFIX + "BtnZoomOut", "-", bx,          y + 10, bw, bh, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 9);
-   CreateOrUpdateButtonEx(GUI_TOP_PREFIX + "BtnZoomIn",  "+", bx + 28,     y + 10, bw, bh, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 9);
-   CreateOrUpdateButtonEx(GUI_TOP_PREFIX + "BtnBack",    "<", bx + 56,     y + 10, bw, bh, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 9);
-   CreateOrUpdateButtonEx(GUI_TOP_PREFIX + "BtnFwd",     ">", bx + 84,     y + 10, bw, bh, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 9);
-   CreateOrUpdateButtonEx(GUI_TOP_PREFIX + "BtnCenter",  "|", bx + 112,    y + 10, bw, bh, CLR_BTN_BG, CLR_CYAN, CLR_BTN_BORDER, 9);
+   if(InpUseImageSkin)
+     {
+      //--- BUILD 5.51 (concept C): round icon buttons
+      SkinImage(GUI_TOP_PREFIX + "BtnZoomOut", bx,       y + 8, 26, 26, SkinPath("nav_out.bmp"));
+      SkinImage(GUI_TOP_PREFIX + "BtnZoomIn",  bx + 28,  y + 8, 26, 26, SkinPath("nav_in.bmp"));
+      SkinImage(GUI_TOP_PREFIX + "BtnBack",    bx + 56,  y + 8, 26, 26, SkinPath("nav_prev.bmp"));
+      SkinImage(GUI_TOP_PREFIX + "BtnFwd",     bx + 84,  y + 8, 26, 26, SkinPath("nav_next.bmp"));
+      SkinImage(GUI_TOP_PREFIX + "BtnCenter",  bx + 112, y + 8, 26, 26, SkinPath("nav_home.bmp"));
+     }
+   else
+     {
+      CreateOrUpdateButtonEx(GUI_TOP_PREFIX + "BtnZoomOut", "-", bx,          y + 10, bw, bh, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 9);
+      CreateOrUpdateButtonEx(GUI_TOP_PREFIX + "BtnZoomIn",  "+", bx + 28,     y + 10, bw, bh, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 9);
+      CreateOrUpdateButtonEx(GUI_TOP_PREFIX + "BtnBack",    "<", bx + 56,     y + 10, bw, bh, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 9);
+      CreateOrUpdateButtonEx(GUI_TOP_PREFIX + "BtnFwd",     ">", bx + 84,     y + 10, bw, bh, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 9);
+      CreateOrUpdateButtonEx(GUI_TOP_PREFIX + "BtnCenter",  "|", bx + 112,    y + 10, bw, bh, CLR_BTN_BG, CLR_CYAN, CLR_BTN_BORDER, 9);
+     }
   }
 
 void ChartZoomStep(int dir)
@@ -3165,7 +3177,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.50", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.51", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
@@ -4682,63 +4694,42 @@ void RenderProfitAnalyserPanel()
    CreateOrUpdateText(GUI_PA_PREFIX + "SumV4", StringFormat("%.0f%% %dW", d5_wr, d5_wins), cw_l + 3 * q_w + 10, sum_y + 19, (d5_wr >= 50.0 ? CLR_POSITIVE : CLR_WARNING), 9, true, "Consolas");
    CreateOrUpdateText(GUI_PA_PREFIX + "SumV5", StringFormat("%.2f", d5_lots), cw_l + 4 * q_w + 10, sum_y + 19, CLR_WHITE, 9, true, "Consolas");
 
-   //--- PERIOD ANALYTICS: TODAY / WEEK / MONTH / TOTAL
+   //--- BUILD 5.51 (concept C): KPI card grid replaces the text table
    int note_y = sum_y + 46;
    if(stats_ok)
      {
       int an_y = sum_y + 46;
-      if(!skin_pa)
+      int kw   = (sum_w - 8) / 2;
+      int kh   = 30;
+      string k_lab[6], k_val[6];
+      color  k_col[6];
+      int    kw_wins = m_pa_period[3].wins;
+      int    kw_loss = m_pa_period[3].losses;
+      double kw_wr   = (kw_wins + kw_loss > 0) ? (100.0 * kw_wins / (kw_wins + kw_loss)) : 0.0;
+
+      k_lab[0] = "WINS";      k_val[0] = IntegerToString(kw_wins);
+      k_col[0] = CLR_POSITIVE;
+      k_lab[1] = "LOSSES";    k_val[1] = IntegerToString(kw_loss);
+      k_col[1] = CLR_NEGATIVE;
+      k_lab[2] = "WIN RATE";  k_val[2] = StringFormat("%.1f%%", kw_wr);
+      k_col[2] = (kw_wr >= 50.0 ? CLR_POSITIVE : CLR_WARNING);
+      k_lab[3] = "MAX DD";    k_val[3] = (m_pa_period[3].dd > 0.0000001 ? "-$" + DoubleToString(m_pa_period[3].dd, 2) : "$0.00");
+      k_col[3] = (m_pa_period[3].dd > 0.0000001 ? CLR_NEGATIVE : InpPanelMutedColor);
+      k_lab[4] = "NET";       k_val[4] = PaSigned(m_pa_period[3].net);
+      k_col[4] = (m_pa_period[3].net >= 0.0 ? CLR_POSITIVE : CLR_NEGATIVE);
+      k_lab[5] = "TRADES";    k_val[5] = IntegerToString(m_pa_period[3].trades);
+      k_col[5] = InpPanelTextColor;
+
+      for(int k = 0; k < 6; k++)
         {
-         CreateOrUpdateRect(GUI_PA_PREFIX + "AnBg", cw_l, an_y, sum_w, PA_AN_BLOCK_H, CLR_CARD2, CLR_BORDER);
-         CreateOrUpdateRect(GUI_PA_PREFIX + "AnTop", cw_l, an_y, sum_w, 2, CLR_NEON_VIO, CLR_NEON_VIO);
-         CreateOrUpdateText(GUI_PA_PREFIX + "AnTitle", "PERIOD ANALYTICS  (CLOSED EA TRADES)", cw_l + 10, an_y + 6, CLR_NEON_VIO, 7, true, "Segoe UI");
+         int kx = cw_l + (k % 2) * (kw + 8);
+         int ky = an_y + (k / 2) * (kh + 6);
+         string kp = GUI_PA_PREFIX + "K" + IntegerToString(k);
+         CreateOrUpdateRect(kp + "Bg",  kx, ky, kw, kh, CLR_CARD2, CLR_BORDER);
+         CreateOrUpdateRect(kp + "Top", kx, ky, kw, 2, k_col[k], k_col[k]);
+         CreateOrUpdateText(kp + "L", k_lab[k], kx + 8, ky + 5, InpPanelMutedColor, 7, false, "Segoe UI");
+         CreateOrUpdateText(kp + "V", k_val[k], kx + 8, ky + 14, k_col[k], 11, true, "Segoe UI");
         }
-
-      int a_net = cw_l + (int)(sum_w * 0.36);
-      int a_trd = cw_l + (int)(sum_w * 0.48);
-      int a_wl  = cw_l + (int)(sum_w * 0.60);
-      int a_pf  = cw_l + (int)(sum_w * 0.70);
-      int a_ls  = cw_l + (int)(sum_w * 0.82);
-      int a_dd  = cw_l + sum_w - 8;
-
-      int ah_y = an_y + 20;
-      if(!skin_pa)
-        {
-         CreateOrUpdateText(GUI_PA_PREFIX + "AnH0", "PERIOD", cw_l + 10, ah_y, InpPanelMutedColor, 7, true, "Segoe UI");
-         CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH1", "NET",     a_net, ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-         CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH2", "TRADES",  a_trd, ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-         CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH3", "W/L",     a_wl,  ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-         CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH4", "PF",      a_pf,  ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-         CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH5", (sum_w < 470 ? "L/S" : "LONG/SHORT"), a_ls, ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-         CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "AnH6", "MAX DD",  a_dd,  ah_y, InpPanelMutedColor, 7, true, "Segoe UI", ANCHOR_RIGHT_UPPER);
-        }
-
-      string an_lab[PA_PERIODS] = {"TODAY", "THIS WEEK", "THIS MONTH", "TOTAL"};
-      for(int a = 0; a < PA_PERIODS; a++)
-        {
-         string ap   = StringFormat("%sAn%d_", GUI_PA_PREFIX, a);
-         int    ay   = ah_y + 14 + a * 17;
-         bool   is_t = (a == 3);
-
-         if(!skin_pa)
-            CreateOrUpdateRect(ap + "Bg", cw_l + 4, ay - 1, sum_w - 8, 16, ((a % 2) == 0) ? CLR_ROW_ALT : CLR_CARD2, ((a % 2) == 0) ? CLR_ROW_ALT : CLR_CARD2);
-         else
-            ObjectDelete(0, ap + "Bg");
-
-         color net_c = (m_pa_period[a].net > 0.001) ? CLR_POSITIVE : (m_pa_period[a].net < -0.001 ? CLR_NEGATIVE : InpPanelMutedColor);
-         double pf_v = PeriodPF(m_pa_period[a]);
-         color  pf_c = (pf_v >= 1.5) ? CLR_POSITIVE : ((pf_v >= 1.0) ? CLR_WARNING : CLR_NEGATIVE);
-         string pf_s = (m_pa_period[a].gl > 0.0000001 || m_pa_period[a].gp > 0.0) ? DoubleToString(pf_v, 2) : "-";
-
-         CreateOrUpdateText(ap + "L", an_lab[a], cw_l + 10, ay + 1, is_t ? CLR_WHITE : InpPanelTextColor, 8, is_t, "Segoe UI");
-         CreateOrUpdateTextAnchored(ap + "Net", PaSigned(m_pa_period[a].net), a_net, ay + 1, net_c, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
-         CreateOrUpdateTextAnchored(ap + "Trd", IntegerToString(m_pa_period[a].trades), a_trd, ay + 1, InpPanelTextColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
-         CreateOrUpdateTextAnchored(ap + "Wl",  StringFormat("%d/%d", m_pa_period[a].wins, m_pa_period[a].losses), a_wl, ay + 1, (m_pa_period[a].wins >= m_pa_period[a].losses ? CLR_POSITIVE : CLR_WARNING), 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
-         CreateOrUpdateTextAnchored(ap + "Pf",  pf_s, a_pf, ay + 1, pf_c, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);
-         CreateOrUpdateTextAnchored(ap + "Ls",  StringFormat("%d/%d", m_pa_period[a].longs, m_pa_period[a].shorts), a_ls, ay + 1, InpPanelTextColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
-         CreateOrUpdateTextAnchored(ap + "Dd",  (m_pa_period[a].dd > 0.0000001 ? "-$" + DoubleToString(m_pa_period[a].dd, 2) : "$0.00"), a_dd, ay + 1, (m_pa_period[a].dd > 0.0000001 ? CLR_NEGATIVE : InpPanelMutedColor), 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
-        }
-
       note_y = an_y + PA_AN_BLOCK_H + 4;
      }
 

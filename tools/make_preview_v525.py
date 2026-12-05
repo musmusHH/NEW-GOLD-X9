@@ -235,6 +235,19 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
                 d.text((x, yy), v2, font=M.F(M.MONO_B, 9), fill=col)
             x = pa_x + 10 + sum_w - 8 - d.textlength(dd2, font=M.F(M.MONO_B, 9))
             d.text((x, yy), dd2, font=M.F(M.MONO_B, 9), fill=M.RED)
+    # BUILD 5.51 (concept C): KPI card grid painted over the retired table
+    kx0, ky0 = pa_x + 10, foot_y + 50
+    kw2 = (sum_w - 8) // 2
+    dd.rectangle([kx0 - 4, foot_y + 44, kx0 + sum_w + 4, ky0 + 110], fill=M.CARD)
+    for k, (lab, val, col) in enumerate((("WINS", "7", M.GREEN), ("LOSSES", "3", M.RED),
+                                         ("WIN RATE", "70.0%", M.GREEN), ("MAX DD", "-$63.29", M.RED),
+                                         ("NET", "+$142.93", M.GREEN), ("TRADES", "50", M.TXT))):
+        bx2 = kx0 + (k % 2) * (kw2 + 8)
+        by2 = ky0 + (k // 2) * 36
+        M.rrect(canvas, (bx2, by2, bx2 + kw2, by2 + 30), 6, (34, 41, 60), (26, 33, 50), M.BORDER, 1)
+        dd.rectangle([bx2, by2, bx2 + kw2, by2 + 1], fill=col)
+        dd.text((bx2 + 8, by2 + 5), lab, font=M.F(M.SANS_B, 7), fill=M.MUTED)
+        dd.text((bx2 + 8, by2 + 14), val, font=M.F(M.SANS_B, 11), fill=col)
     d.text((pa_x + 20, foot_y + 167), "SHOWING %d OF 68 TRADING DAYS  |  CLOSED EA TRADES" % rows,
            font=M.F(M.SANS_B, 7), fill=(146, 160, 182))
 
