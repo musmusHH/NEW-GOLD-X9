@@ -252,41 +252,55 @@ t(mx0 + 28, my0 + 8, "STRATEGY MATRIX", f(10), TXT)
 t(mx1 - 12, my0 + 10, "LIVE STATES", f(8), CYAN, "ra")
 d.line([mx0 + 12, my0 + 27, mx1 - 12, my0 + 27], fill=EDGE_S, width=1)
 
-names = [("1", "D1 HEAVY SWING", "D1 · 412 TR", "up", "412", "+$612.40", "77.2%"),
-         ("2", "D1 MID SWING", "D1 · 268 TR", "up", "268", "+$341.18", "76.5%"),
-         ("3", "D1 FAST SWING", "D1 · 231 TR", "up", "231", "+$208.66", "74.5%"),
-         ("4", "H4 TREND BREAKOUT", "H4 · 304 TR", "up", "304", "+$402.77", "79.3%"),
-         ("5", "H1 ROOM WIDE", "H1 · 189 TR", "up", "189", "+$164.32", "73.5%"),
-         ("6", "H1 ROOM MID", "H1 · 176 TR", "up", "176", "+$121.05", "74.4%"),
-         ("7", "H1 TIGHT LEASH", "H1 · 122 TR", "up", "122", "+$58.71", "72.1%"),
-         ("8", "H1 SCALP LEASH", "H1 · 98 TR", "up", "98", "+$24.18", "72.4%"),
-         ("9", "M15 BASE BENCH", "M15 · 75 TR", "up", "75", "+$15.56", "76.0%")]
+# ORIGINAL tile content: state chip + side + TF, two live orders, trailing lock
+T = [("1", "D1 HEAVY",  "D1",  "BUY",  "4620.17", "4525.80", "4538.05", "4621.33", "4527.55", "4540.05", "+58"),
+     ("2", "D1 MID",    "D1",  "PEND", "4617.42", "4524.90", "4541.10", "4618.66", "4526.21", "4543.00", "+41"),
+     ("3", "D1 FAST",   "D1",  "SELL", "4612.60", "4621.44", "4598.30", "4613.72", "4622.10", "4599.85", "+33"),
+     ("4", "H4 BREAK",  "H4",  "TRAIL","4619.05", "4528.11", "4540.90", "4620.44", "4529.02", "4542.15", "+27"),
+     ("5", "H1 WIDE",   "H1",  "WAIT", "—", "—", "—", "—", "—", "—", "—"),
+     ("6", "H1 MID",    "H1",  "BE",   "4616.88", "4524.00", "4539.40", "4618.12", "4525.30", "4540.75", "+19"),
+     ("7", "H1 TIGHT",  "H1",  "OFF",  "—", "—", "—", "—", "—", "—", "—"),
+     ("8", "H1 SCALP",  "H1",  "PEND", "4611.20", "4620.05", "4597.40", "4612.88", "4621.70", "4598.60", "+12"),
+     ("9", "M15 BASE",  "M15", "WAIT", "—", "—", "—", "—", "—", "—", "—")]
+
 tw = (mx1 - mx0 - 24 - 2 * 10) // 3
 th = (my1 - my0 - 40 - 2 * 10) // 3
-for i, (num, name, trend, bias, tr, pnl, wr) in enumerate(names):
+CHIP = {"BUY": (GREEN, (8, 26, 16)), "SELL": (RED, (28, 10, 12)), "PEND": (GOLD, (28, 22, 6)),
+        "TRAIL": (CYAN, (6, 28, 28)), "WAIT": (MUT, (16, 20, 28)), "BE": (CYAN, (6, 26, 30)),
+        "OFF": (MUT, (14, 16, 22))}
+for i, (num, name, tf, st, o1, s1, p1, o2, s2, p2, lock) in enumerate(T):
     bx = mx0 + 12 + (i % 3) * (tw + 10)
     by = my0 + 34 + (i // 3) * (th + 10)
     card((bx, by, bx + tw, by + th), 6, TILE, (9, 18, 32), EDGE_S)
-    U.rrect(img, (bx + 9, by + 9, bx + 27, by + 27), 4, (18, 30, 48), (12, 22, 36), EDGE, 1, gloss=False)
-    t(bx + 18, by + 18, num, f(9), MUT, "mm")
-    t(bx + 34, by + 10, name, f(9), TXT)
-    t(bx + 10, by + 34, "TREND", f(7, False), MUT)
-    tcol = GREEN if bias == "up" else RED if bias == "down" else GOLD
-    t(bx + 56, by + 33, trend, f(7), tcol)
-    t(bx + tw - 58, by + 34, "BIAS", f(7, False), MUT)
-    ax = bx + tw - 20
-    ay = by + 38
-    if bias == "up":
-        d.line([(ax - 5, ay + 3), (ax, ay - 3), (ax + 5, ay + 3)], fill=GREEN, width=2)
-    elif bias == "down":
-        d.line([(ax - 5, ay - 3), (ax, ay + 3), (ax + 5, ay - 3)], fill=RED, width=2)
+    # row 1: badge + name + timeframe chip
+    U.rrect(img, (bx + 8, by + 7, bx + 24, by + 23), 4, (18, 30, 48), (12, 22, 36), EDGE, 1, gloss=False)
+    t(bx + 16, by + 15, num, f(8), MUT, "mm")
+    t(bx + 30, by + 9, name, f(8), TXT)
+    U.rrect(img, (bx + tw - 32, by + 7, bx + tw - 8, by + 22), 3, (16, 24, 38), (11, 18, 30), EDGE_S, 1, gloss=False)
+    t(bx + tw - 20, by + 14, tf, f(6), MUT, "mm")
+    # row 2: state chip + pair tag
+    fg, bgc = CHIP[st]
+    U.rrect(img, (bx + 8, by + 27, bx + 52, by + 41), 3, bgc, tuple(int(c * 0.85) for c in bgc), fg, 1, gloss=False)
+    t(bx + 30, by + 34, st, f(7), fg, "mm")
+    t(bx + 60, by + 30, "BUY+SELL", f(6, False), MUT)
+    if lock != "—":
+        t(bx + tw - 8, by + 30, "LOCK " + lock, f(6), CYAN, "ra")
+    # rows 3-4: the two live orders
+    for j, (o, sl, tp) in enumerate(((o1, s1, p1), (o2, s2, p2))):
+        yy = by + 45 + j * 13
+        t(bx + 8, yy, "#" + str(j + 1), f(6, False), MUT)
+        t(bx + 24, yy, o, f(7), TXT)
+        t(bx + 82, yy, "SL " + sl, f(6, False), RED if sl != "—" else MUT)
+        t(bx + tw - 8, yy, "TP " + tp, f(6, False), GREEN if tp != "—" else MUT, "ra")
+    # row 5: trailing state
+    ty = by + th - 16
+    d.line([(bx + 8, ty - 4), (bx + tw - 8, ty - 4)], fill=EDGE_S, width=1)
+    if lock != "—":
+        t(bx + 8, ty + 1, "TSL", f(6), CYAN)
+        t(bx + 30, ty + 1, "trail active", f(6, False), MUT)
+        t(bx + 108, ty + 1, "LOCK +" + lock.strip("+") + " pts", f(6), CYAN)
     else:
-        d.line([(ax - 5, ay), (ax + 5, ay)], fill=GOLD, width=2)
-    for j, (k, v, c) in enumerate([("TRADES", tr, TXT), ("P/L", pnl, GREEN if pnl[0] == "+" else RED),
-                                  ("WIN RATE", wr, TXT)]):
-        cx = bx + 10 + j * (tw - 20) // 3
-        t(cx, by + th - 28, k, f(6, False), MUT)
-        t(cx, by + th - 17, v, f(8), c)
+        t(bx + 8, ty + 1, "no position open", f(6, False), MUT)
 
 img.save("Z9_V6_MOCK_1362x653.png")
 print("saved Z9_V6_MOCK_1362x653.png", img.size)
