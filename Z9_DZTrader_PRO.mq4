@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.64"
+#property version   "5.65"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.64: fix illegal else in the strategy block, vector cards, pf shadowing"
+#property description "Z9 DZ-Trader PRO - BUILD 5.65: wipe the skin body artwork so the vector cards are the only ones drawn"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -581,7 +581,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v5.64  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v5.65  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -631,7 +631,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.64 Initialized.");
+   Print("Z9 DZ-Trader PRO v5.65 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2878,6 +2878,12 @@ void RenderDashboard()
    int    today_total = today_wins + today_losses;
    double today_wr    = (today_total > 0) ? (100.0 * (double)today_wins / (double)today_total) : 0.0;
 
+   //--- BUILD 5.65: with the image skin the body slice still carries the old
+   //--- card artwork; one opaque fill wipes it so only the vector cards show.
+   if(SkinOn())
+      CreateOrUpdateRect(GUI_PREFIX + "BodyFill", x + 3, y + top_h - 2, width - 6,
+                         height - top_h - HUD_CAP_H + 2, InpPanelBgColor, InpPanelBgColor);
+
    //--- BUILD 5.60 (concept C): three stacked cards instead of a 2x2 grid
    int cur_y   = y + 36;
    int card_x  = x + 10;
@@ -3220,7 +3226,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.64", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.65", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
