@@ -1,14 +1,14 @@
 //+------------------------------------------------------------------+
-//|                                            Gold_X9_EA_MT4-v4.60_MagmaWarRoom_LPanel.mq4 |
+//|                                                  Z9_DZTrader_PRO.mq4  (BUILD 5.51) |
 //|                              Copyright 2026, Z9 DZ-Trader PRO |
 //|                                   Gold Multi-Strategy Breakout EA |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.51"
+#property version   "5.52"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.51 concept C: KPI card grid, round chart buttons, isolated Images folder"
+#property description "Z9 DZ-Trader PRO - BUILD 5.52 concept C: KPI grid, round buttons, renamed engine, isolated Images folder"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -132,7 +132,7 @@ extern bool             InpReservePriceScale   = false;          // MT4 already 
 extern bool             InpPaShowPeriodStats   = true;           // Profit Analyser: Day/Week/Month/Total Analytics Block
 extern bool             InpShowCandleCountdown = true;           // Candle Countdown Box (Solid Raised, Follows Current Candle)
 extern string           InpHeader0b            = "--- Image Skin (3D Bitmap UI) ---";
-extern bool             InpUseImageSkin        = false;          // Use Image Skin (copy assets to MQL4\Images\GoldX9 first)
+extern bool             InpUseImageSkin        = false;          // Use Image Skin (assets live in MQL4\Images\Z9_DZTrader_PRO\)
 extern string           InpSkinFolder          = "";             // Sub-folder inside MQL4\Images ("" = Images root)
 extern string           InpSkinExt             = ".bmp";          // Skin File Format (.bmp is native for MT4)
 extern bool             InpSkinButtonHover     = true;           // Highlight Buttons on Mouse Hover
@@ -141,7 +141,7 @@ extern color            InpCountdownTextColor  = C'0,230,200';   // Countdown Bo
 
 extern string           InpHeader1             = "=== 1. Trade Setup ===";
 extern int              InpMagicNumber         = 909090;         // EA Base Magic Number
-extern string           InpTradeComment        = "Gold_X9_MT4";    // Order Comment
+extern string           InpTradeComment        = "Z9_DZTrader_PRO";    // Order Comment
 extern double           InpMaxSpreadPoints     = 100.0;          // Max Allowed Spread (Points)
 extern int              InpSlippagePoints      = 30;             // Max Slippage (Points)
 extern int              InpFractalMaxSearch    = 200;            // Max Lookback Bars for Swing Points
@@ -186,7 +186,7 @@ extern double           InpMinClearancePct     = 0.02;           // Min Clearanc
 
 extern string           InpHeader5             = "=== 5. HTML Backtest Report ===";
 extern bool             InpGenerateHtmlReport  = true;           // Write HTML report when Tester finishes
-extern string           InpHtmlReportName      = "GoldX9_Backtest"; // HTML report file name (no extension)
+extern string           InpHtmlReportName      = "Z9_DZTrader_PRO_Backtest"; // HTML report file name (no extension)
 extern bool             InpHtmlCsvExport       = true;           // Also export ALL trades to CSV
 extern string           InpHtmlStressPoints    = "10,25,50";     // Slippage stress levels (points)
 
@@ -219,7 +219,7 @@ extern double           InpMaxLossPerTradeUSD  = 14.0;           // Hard money s
 #define HUD_CAP_H        18
 #define LAYOUT_GAP       12
 
-#define CD_PREFIX        "GoldX9_CD_"
+#define CD_PREFIX        "Z9DZ_CD_"
 #define SKIN_BTN_MAX     40
 
 //--- Global Variables
@@ -336,11 +336,11 @@ datetime          m_last_panel_update    = 0;
 string            m_gv_prefix            = "";
 
 //--- GUI Object Prefixes
-#define GUI_PREFIX    "GoldX9_GUI_"
-#define GUI_EQ_PREFIX "GoldX9_EQ_"
-#define GUI_PA_PREFIX "GoldX9_PA_"
-#define GUI_TOP_PREFIX "GoldX9_TOP_"
-#define SWING_PREFIX  "GoldX9_SWING_"
+#define GUI_PREFIX    "Z9DZ_GUI_"
+#define GUI_EQ_PREFIX "Z9DZ_EQ_"
+#define GUI_PA_PREFIX "Z9DZ_PA_"
+#define GUI_TOP_PREFIX "Z9DZ_TOP_"
+#define SWING_PREFIX  "Z9DZ_SWING_"
 
 //--- Solid Raised Neon Pro Theme Colors (100% MT4-safe RGB)
 #define CLR_POSITIVE      C'0,235,160'    // #00EBA0 Neon Bull Emerald
@@ -535,7 +535,7 @@ void EnforceMoneyStop()
       if(OrderClose(tk, lot, px, InpSlippagePoints, (t == OP_BUY) ? clrOrangeRed : clrDeepSkyBlue))
         {
          if(!IsOptimization())
-            Print("Gold X9 money stop: closed #", tk, " P/L=", DoubleToString(pl, 2),
+            Print("Z9 DZ-Trader PRO money stop: closed #", tk, " P/L=", DoubleToString(pl, 2),
                   " (cap -", DoubleToString(cap, 2), ")");
         }
      }
@@ -557,20 +557,20 @@ int OnInit()
    if(InpEqPanelMarginY < 0 || InpEqPanelMarginY > 60) InpEqPanelMarginY = 0;
 
    if(!IsOptimization())
-      Print("=== Gold X9 EA BUILD 5.19 loaded (compile-clean, filters + CSV export) ===");
+      Print("=== Z9 DZ-Trader PRO EA BUILD 5.19 loaded (compile-clean, filters + CSV export) ===");
 
    if(InpApplyChartTheme)
       ApplySlateChartTheme();
 
    if(IsTesting() && InpGenerateHtmlReport && !IsOptimization())
      {
-      Print("Gold X9 HTML report will be saved as: ", ReportBaseName(), ".html");
+      Print("Z9 DZ-Trader PRO HTML report will be saved as: ", ReportBaseName(), ".html");
       Print("  -> ", TerminalInfoString(TERMINAL_DATA_PATH), "\\MQL4\\Files\\");
       Print("  -> ", TerminalInfoString(TERMINAL_COMMONDATA_PATH), "\\Files\\");
      }
 
-   m_gv_prefix        = StringFormat("GX9_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
-   m_eq_res_name      = "::GoldX9_Eq_" + IntegerToString(ChartID()) + "_" + IntegerToString(InpMagicNumber);
+   m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
+   m_eq_res_name      = "::Z9DZ_Eq_" + IntegerToString(ChartID()) + "_" + IntegerToString(InpMagicNumber);
    m_show_swing_lines = InpShowSwingLines;
 
    //--- Clean any stale GUI or legacy chart-space EQ trend lines from previous versions
@@ -610,13 +610,13 @@ int OnInit()
 
    ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, true);
    if(InpUseImageSkin)
-      Print("Gold X9 image skin ON -> MQL4\\Images\\", InpSkinFolder,
+      Print("Z9 DZ-Trader PRO image skin ON -> MQL4\\Images\\", InpSkinFolder,
             " *", InpSkinExt, "   (expected files: hud", InpSkinExt, ", pa", InpSkinExt,
             ", eq", InpSkinExt, ", btn_*", InpSkinExt, ")");
    else
-      Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
+      Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.51 (concept C) Initialized.");
+   Print("Z9 DZ-Trader PRO v5.52 (concept C) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -639,7 +639,7 @@ void OnDeinit(const int reason)
    if(StringLen(m_eq_res_name) > 0)
       ResourceFree(m_eq_res_name);
    ChartRedraw(0);
-   Print("Gold X9 EA MT4 Deinitialized (Reason: ", reason, ").");
+   Print("Z9 DZ-Trader PRO EA MT4 Deinitialized (Reason: ", reason, ").");
   }
 
 //+------------------------------------------------------------------+
@@ -796,7 +796,7 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
       ObjectSetInteger(0, sparam, OBJPROP_STATE, false);
       RenderDashboard();
       ChartRedraw(0);
-      Print(m_user_paused ? "Gold X9: Trading PAUSED by user." : "Gold X9: Trading RESUMED by user.");
+      Print(m_user_paused ? "Z9 DZ-Trader PRO: Trading PAUSED by user." : "Z9 DZ-Trader PRO: Trading RESUMED by user.");
      }
    else if(sparam == GUI_PREFIX + "BtnLevels")
      {
@@ -818,7 +818,7 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
       if(InpShowProfitPanel) RenderProfitAnalyserPanel();
       if(InpShowEquityPanel) RenderEquityCurvePanel();
       ChartRedraw(0);
-      Print("Gold X9: Emergency CLOSE ALL triggered from Dashboard.");
+      Print("Z9 DZ-Trader PRO: Emergency CLOSE ALL triggered from Dashboard.");
      }
    else if(sparam == GUI_PREFIX + "BtnCloseBuys")
      {
@@ -1266,7 +1266,7 @@ void ResetHaltAndResumeTrading()
       GlobalVariableSet(m_gv_prefix + "PEAK_EQ", m_peak_equity);
      }
 
-   Print(StringFormat("Gold X9: HALT RESET by user — Daily & HWM DD baselines re-anchored to $%.2f. Trading ACTIVE.", eq));
+   Print(StringFormat("Z9 DZ-Trader PRO: HALT RESET by user — Daily & HWM DD baselines re-anchored to $%.2f. Trading ACTIVE.", eq));
   }
 
 //+------------------------------------------------------------------+
@@ -1976,7 +1976,7 @@ void InitCompoundLadder()
      }
 
    if(!IsOptimization())
-      Print("Gold X9 compound ladder: base=", DoubleToString(m_comp_base, 2),
+      Print("Z9 DZ-Trader PRO compound ladder: base=", DoubleToString(m_comp_base, 2),
             " level=", m_comp_level, " lot=", DoubleToString(CompoundLotForLevel(m_comp_level), 2),
             " next step at=", DoubleToString(CompoundThreshold(m_comp_level + 1, m_comp_base), 2));
   }
@@ -2002,7 +2002,7 @@ void UpdateCompoundLadder()
       int old_level = m_comp_level;
       m_comp_level  = raw;
       if(!IsOptimization())
-         Print("Gold X9 compound ladder: STEP UP L", old_level, " -> L", m_comp_level,
+         Print("Z9 DZ-Trader PRO compound ladder: STEP UP L", old_level, " -> L", m_comp_level,
                "  balance=", DoubleToString(bal, 2),
                "  lot=", DoubleToString(CompoundLotForLevel(m_comp_level), 2));
       if(InpCompoundPersist && !IsOptimization())
@@ -2018,7 +2018,7 @@ void UpdateCompoundLadder()
          int old_level = m_comp_level;
          m_comp_level  = raw;
          if(!IsOptimization())
-            Print("Gold X9 compound ladder: STEP DOWN L", old_level, " -> L", m_comp_level,
+            Print("Z9 DZ-Trader PRO compound ladder: STEP DOWN L", old_level, " -> L", m_comp_level,
                   "  balance=", DoubleToString(bal, 2),
                   "  lot=", DoubleToString(CompoundLotForLevel(m_comp_level), 2));
          if(InpCompoundPersist && !IsOptimization())
@@ -2333,7 +2333,7 @@ void SkinPressTick()
 //--- 1366x768 / 1313x609).  646 + 18 + 8 + 3*24 = 744; a 1280x800 window
 //--- gives 776 px, so 770 is the honest floor for the 70 px tiles.
 #define HUD_BIG_MIN_H 770
-bool X9BigHud()
+bool Z9BigHud()
   {
    return (m_lay_hud_h >= HUD_BIG_MIN_H);
   }
@@ -2402,7 +2402,7 @@ void RenderTopStrip()
    if(!InpShowTopStrip || m_lay_top_h <= 0 || m_lay_top_w < 160) return;
    int x = m_lay_top_x, y = m_lay_top_y, w = m_lay_top_w, h = m_lay_top_h;
 
-   CreateOrUpdateRect(GUI_TOP_PREFIX + "Bg", x, y, w, h, InpPanelBgColor, InpPanelBorderColor);
+   CreateOrUpdateRect(GUI_TOP_PREFIX + "Bg", x, y, w, h, InpPanelBgColor, CLR_BORDER);
    CreateOrUpdateRect(GUI_TOP_PREFIX + "Accent", x, y, w, 2, CLR_CYAN, CLR_CYAN);
    CreateOrUpdateText(GUI_TOP_PREFIX + "Brand", "Z9 DZ-Trader PRO", x + 12, y + 6, C'233,196,106', 9, true, "Segoe UI");
    CreateOrUpdateText(GUI_TOP_PREFIX + "Sub", "AMAZIGH GOLD ENGINE", x + 12, y + 22, InpPanelMutedColor, 6, false, "Segoe UI");
@@ -2676,7 +2676,7 @@ void RenderDashboard()
          CreateNeonHalo(GUI_PREFIX, x, y, width, 34, halted ? CLR_NEON_RED : CLR_NEON_CYAN, halted ? CLR_NEON_RED_MID : CLR_NEON_CYAN_MID, halted ? CLR_NEON_RED_DIM : CLR_NEON_CYAN_DIM);
          CreateOrUpdateRect(GUI_PREFIX + "Bg", x, y, width, 34, InpPanelBgColor, halted ? CLR_NEON_RED : CLR_NEON_CYAN);
          CreateOrUpdateRect(GUI_PREFIX + "AccentTop", x, y, width, 3, InpPanelHeaderColor, InpPanelHeaderColor);
-         CreateOrUpdateText(GUI_PREFIX + "Title", "GOLD X9", x + 12, y + 9, CLR_WHITE, 10, true, "Segoe UI");
+         CreateOrUpdateText(GUI_PREFIX + "Title", "Z9 DZ-TRADER PRO", x + 12, y + 9, CLR_WHITE, 10, true, "Segoe UI");
          CreateOrUpdateRect(GUI_PREFIX + "ProBadge", x + 86, y + 9, 40, 17, InpPanelHeaderColor, InpPanelHeaderColor);
          CreateOrUpdateText(GUI_PREFIX + "ProTxt", "PRO", x + 95, y + 11, CLR_WHITE, 8, true, "Segoe UI");
          CreateOrUpdateText(GUI_PREFIX + "MiniStat", status_str, x + 136, y + 10, status_clr, 9, true, "Segoe UI");
@@ -2694,7 +2694,7 @@ void RenderDashboard()
    int height = m_lay_hud_h;
    if(y + height > m_lay_bot) height = m_lay_bot - y;      // never past the shared bottom line
    if(height < HUD_TOP_H) height = HUD_TOP_H;
-   bool big_fr = X9BigHud();                               // 70 px tiles when the panel allows it
+   bool big_fr = Z9BigHud();                               // 70 px tiles when the panel allows it
    int  top_h  = big_fr ? HUD_TOP_H_BIG : HUD_TOP_H;
 
    //--- geometry signature: any resize wipes the frame first, so a stale
@@ -2741,7 +2741,7 @@ void RenderDashboard()
       CreateOrUpdateRect(GUI_PREFIX + "AccentTop", x, y, width, 3, InpPanelHeaderColor, InpPanelHeaderColor);
 
       //--- Header Row
-      CreateOrUpdateText(GUI_PREFIX + "Title", "GOLD X9", x + 12, y + 9, CLR_WHITE, 10, true, "Segoe UI");
+      CreateOrUpdateText(GUI_PREFIX + "Title", "Z9 DZ-TRADER PRO", x + 12, y + 9, CLR_WHITE, 10, true, "Segoe UI");
       CreateOrUpdateRect(GUI_PREFIX + "ProBadge", x + 86, y + 9, 40, 17, InpPanelHeaderColor, InpPanelHeaderColor);
       CreateOrUpdateText(GUI_PREFIX + "ProTxt", "PRO", x + 95, y + 11, CLR_WHITE, 8, true, "Segoe UI");
       CreateOrUpdateText(GUI_PREFIX + "StatusTxt", status_str, x + 136, y + 10, status_clr, 9, true, "Segoe UI");
@@ -3093,7 +3093,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
    //--- 1366x768 chart that is the tail of the top slice, on 1080p it is the
    //--- whole area under the slice.  Rows are picked by importance.
    int ext_bottom = y + height - HUD_CAP_H - 8;
-   int ext_top    = y + (X9BigHud() ? 650 : 590);  // the slice above this is already full
+   int ext_top    = y + (Z9BigHud() ? 650 : 590);  // the slice above this is already full
    int ext_avail  = ext_bottom - ext_top;
    if(ext_avail < 34)
      {
@@ -3120,7 +3120,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
    string srv = AccountServer();
    if(StringLen(srv) > 26) srv = StringSubstr(srv, 0, 26);
    string acct = StringFormat("%d  |  1:%d", AccountNumber(), AccountLeverage());
-   string sess = X9SessionName();
+   string sess = Z9SessionName();
    string btime = TimeToString(TimeCurrent(), TIME_DATE | TIME_SECONDS);
    double spread_pts = (Point > 0.0) ? ((Ask - Bid) / Point) : 0.0;
    string spr = StringFormat("%.0f / %.0f pts", spread_pts, InpMaxSpreadPoints);
@@ -3177,11 +3177,11 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.51", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.52", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
-string X9SessionName()
+string Z9SessionName()
   {
    MqlDateTime t;
    TimeToStruct(TimeCurrent(), t);
@@ -4456,7 +4456,7 @@ void RenderProfitAnalyserPanel()
            }
          else
            {
-            CreateOrUpdateRect(GUI_PA_PREFIX + "Tab", px + 10, py + 4, 176, 24, (88, 58, 158), (173, 140, 255));
+            CreateOrUpdateRect(GUI_PA_PREFIX + "Tab", px + 10, py + 4, 176, 24, C'88,58,158', C'173,140,255');
             CreateOrUpdateText(GUI_PA_PREFIX + "Title", "PROFIT ANALYSER", px + 22, py + 8, CLR_WHITE, 9, true, "Segoe UI");
            }
         }
@@ -4743,7 +4743,7 @@ void RenderProfitAnalyserPanel()
 //+------------------------------------------------------------------+
 //| Timeframe short label (M1 .. MN1)                                |
 //+------------------------------------------------------------------+
-string X9PeriodLabel()
+string Z9PeriodLabel()
   {
    switch(Period())
      {
@@ -4881,7 +4881,7 @@ void RenderCandleCountdown()
    ObjectDelete(0, CD_PREFIX + "Pin");
    ObjectDelete(0, CD_PREFIX + "Lead");
 
-   string cd_txt = StringFormat("%s  %s", X9PeriodLabel(), left_txt);
+   string cd_txt = StringFormat("%s  %s", Z9PeriodLabel(), left_txt);
    CreateOrUpdateText(CD_PREFIX + "Shadow", cd_txt, bx + 1, by + 1, C'6,10,18', 12, true, "Arial Black");
    CreateOrUpdateText(CD_PREFIX + "Time",   cd_txt, bx, by, acc, 12, true, "Arial Black");
   }
@@ -5084,7 +5084,7 @@ bool RepWriteTo(string fname, string content, bool common_folder)
    int h = FileOpen(fname, flags);
    if(h == INVALID_HANDLE)
      {
-      Print("Gold X9 HTML report: cannot create ", fname,
+      Print("Z9 DZ-Trader PRO HTML report: cannot create ", fname,
             (common_folder ? " in Common\\Files" : " in MQL4\\Files"),
             " (error ", GetLastError(), ")");
       return(false);
@@ -5117,7 +5117,7 @@ bool RepWriteFile(string base_name, string content, bool final_report)
    if(final_report)
      {
       Print("================================================================");
-      Print("Gold X9 HTML BACKTEST REPORT WRITTEN: ", fname);
+      Print("Z9 DZ-Trader PRO HTML BACKTEST REPORT WRITTEN: ", fname);
       Print("  1) MQL4\\Files : ", TerminalInfoString(TERMINAL_DATA_PATH), "\\MQL4\\Files\\", fname,
             ok_local ? (ex_local ? "   [OK, verified on disk]" : "   [written, not verifiable]") : "   [BLOCKED by tester sandbox]");
       if(IsTesting() && !ex_local)
@@ -5133,7 +5133,7 @@ bool RepWriteFile(string base_name, string content, bool final_report)
    else
      {
       if(!ex_local && !ex_common)
-         Print("Gold X9 HTML snapshot: no file visible yet (local=", ok_local, " common=", ok_common, ")");
+         Print("Z9 DZ-Trader PRO HTML snapshot: no file visible yet (local=", ok_local, " common=", ok_common, ")");
      }
    return(ok_local || ok_common);
   }
@@ -5323,7 +5323,7 @@ void GenerateBacktestHtmlReport(bool final_report)
    int n = m_rep_n;
    if(n <= 0)
      {
-      Print("Gold X9 HTML report: no closed EA trades recorded (history=", OrdersHistoryTotal(),
+      Print("Z9 DZ-Trader PRO HTML report: no closed EA trades recorded (history=", OrdersHistoryTotal(),
             " other-symbol=", m_rep_other_sym, " other-magic=", m_rep_bad_magic,
             " pending=", m_rep_pending, ") - report skipped.");
       return;
@@ -5522,7 +5522,7 @@ void GenerateBacktestHtmlReport(bool final_report)
    string H = "";
    H += "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>";
    H += "<meta name='viewport' content='width=device-width,initial-scale=1'>";
-   H += "<title>Gold X9 - Backtest Report " + Symbol() + "</title>";
+   H += "<title>Z9 DZ-Trader PRO - Backtest Report " + Symbol() + "</title>";
    H += "<style>";
    H += "body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#101a2c 0%,#0a0e17 55%,#080b12 100%);color:#e8f0fc;font-family:'Segoe UI',Arial,sans-serif}";
    H += ".wrap{max-width:1220px;margin:0 auto;padding:26px 20px 40px}";
@@ -5558,7 +5558,7 @@ void GenerateBacktestHtmlReport(bool final_report)
    H += "</style></head><body><div class='wrap'>";
 
    //--- Header
-   H += "<h1>GOLD X9 <span>BACKTEST REPORT</span></h1>";
+   H += "<h1>Z9 DZ-TRADER PRO <span>BACKTEST REPORT</span></h1>";
    H += "<div class='sub'>" + (IsTesting() ? "Native MetaTrader 4 Strategy Tester analysis" : "Live / demo account analysis") + " - closed EA trades only</div>";
    H += "<div class='badges'>";
    H += "<span class='badge'>" + Symbol() + "</span>";
@@ -6058,7 +6058,7 @@ void GenerateBacktestHtmlReport(bool final_report)
    H += "</div>";
 
    //--- Footer
-   H += "<div class='foot'>Generated " + TimeToString(TimeLocal(), TIME_DATE|TIME_SECONDS) + " by Gold X9 EA build 5.19 (MQL4 native, offline report).<br>";
+   H += "<div class='foot'>Generated " + TimeToString(TimeLocal(), TIME_DATE|TIME_SECONDS) + " by Z9 DZ-Trader PRO EA build 5.19 (MQL4 native, offline report).<br>";
    H += "Start balance is an estimate (current balance minus total EA net profit) so deposits/withdrawals made during the run are not represented.<br>";
    H += "All figures are net of commission and swap, closed EA trades only (symbol " + Symbol() + ", magic " + IntegerToString(InpMagicNumber + 1) + ".." + IntegerToString(InpMagicNumber + 9) + ").</div>";
    H += "</div></body></html>";
@@ -6086,11 +6086,11 @@ void GenerateBacktestHtmlReport(bool final_report)
       bool csv_local  = RepWriteTo(ReportBaseName() + "_trades.csv", csv, false);
       bool csv_common = RepWriteTo(ReportBaseName() + "_trades.csv", csv, true);
       if(!IsOptimization())
-         Print("Gold X9 trade CSV: ", IntegerToString(n), " rows -> local=",
+         Print("Z9 DZ-Trader PRO trade CSV: ", IntegerToString(n), " rows -> local=",
                (csv_local ? "OK" : "FAIL"), " common=", (csv_common ? "OK" : "FAIL"));
      }
    if(final_report)
-      Print("Gold X9 report data: history=", m_rep_hist_total, " EA trades=", n,
+      Print("Z9 DZ-Trader PRO report data: history=", m_rep_hist_total, " EA trades=", n,
             " other-symbol=", m_rep_other_sym, " other-magic=", m_rep_bad_magic,
             " pending=", m_rep_pending, " net=", DoubleToString(total_net, 2));
   }
