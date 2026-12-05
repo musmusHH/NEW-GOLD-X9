@@ -61,8 +61,8 @@ card(LEFT); card(PA); card(EQ); card(MX)
 # ------------------------------------------------------- LEFT: header + kpis
 lx0, ly0, lx1, ly1 = LEFT
 # ORIGINAL X9 GOLD logo asset + original name
-lg = Image.open("brand/z9_mark_art.png").convert("RGB").resize((38, 38), Image.LANCZOS)
-img.paste(lg, (lx0 + 12, ly0 + 10))
+lg = Image.open("assets/ui/logo_option.png").convert("RGB").crop((330, 170, 1290, 1035)).resize((40, 36), Image.LANCZOS)
+img.paste(lg, (lx0 + 12, ly0 + 12))
 t(lx0 + 56, ly0 + 13, "GOLD", f(16), GOLD)
 t(lx0 + 106, ly0 + 13, "X9", f(16), GOLD)
 d.rounded_rectangle([lx0 + 134, ly0 + 15, lx0 + 162, ly0 + 29], 4, fill=GOLD)
