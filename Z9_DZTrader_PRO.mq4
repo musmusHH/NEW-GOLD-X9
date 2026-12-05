@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "6.02"
+#property version   "6.03"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 6.02: the V6 two-row grid — analyser row 1 right, equity row 2 left, matrix row 2 right, strip retired"
+#property description "Z9 DZ-Trader PRO - BUILD 6.03: V6 vector-only rendering, analyser rows refit, equity fills row 2 — analyser row 1 right, equity row 2 left, matrix row 2 right, strip retired"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -607,7 +607,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v6.02  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v6.03  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -657,7 +657,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v6.02 Initialized.");
+   Print("Z9 DZ-Trader PRO v6.03 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2198,6 +2198,7 @@ void DrawSwingHLine(string name, double price, color clr, string tooltip)
 //+------------------------------------------------------------------+
 bool SkinOn()
   {
+   if(InpThemeV6) return(false);   // BUILD 6.03: V6 draws vector only
    return InpUseImageSkin;
   }
 
@@ -2768,9 +2769,19 @@ void LayoutRecalc()
       m_v6_mx_h = m_lay_bot - r2t;
       // the HUD keeps only row 1, and the top strip is retired
       m_lay_hud_h  = r1h;
-      m_lay_top_h  = 0;
-      m_lay_top_w  = 0;
+      // the retired strip is re-hosted as the ORDER CONTROL block at the
+      // bottom of the left panel, same 11 handlers, same two rows
+      m_lay_top_x  = InpPanelX + 10;
+      m_lay_top_y  = M6 + r1h - 64;
+      m_lay_top_w  = lw6 - 20;
+      m_lay_top_h  = 58;
       pa_h         = m_lay_pa_h;
+      int ra6      = m_lay_pa_h - PA_HEAD_H - PA_FOOT_H;
+      int rows6    = ra6 / 26;
+      if(rows6 < 3)  rows6 = 3;
+      if(rows6 > 12) rows6 = 12;
+      m_lay_pa_rows  = rows6;
+      m_lay_pa_pitch = (double)ra6 / (double)rows6;
       m_lay_eq_w   = m_lay_eq_w;
      }
   }
@@ -3335,7 +3346,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.02", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.03", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
@@ -3536,7 +3547,7 @@ void RenderEquityCurvePanel()
    if(chart_h <= 0) chart_h = 760;
 
    int ew = m_lay_eq_w;                       // BUILD 5.39: 486 or the 415 px skin
-   int eh = m_eq_minimized ? 34 : EQ_PANEL_H;
+   int eh = m_eq_minimized ? (InpThemeV6 ? 30 : 34) : (InpThemeV6 ? (m_lay_bot - m_lay_eq_y) : EQ_PANEL_H);
    //--- BUILD 5.25: 486x250 untouched, but anchored bottom-LEFT right after the
    //--- main panel; its bottom edge lands on the shared bottom line.
    LayoutEnsure();
