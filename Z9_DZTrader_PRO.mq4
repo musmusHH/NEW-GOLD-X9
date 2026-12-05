@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "6.06"
+#property version   "6.07"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
 #property description "Z9 DZ-Trader PRO - BUILD 6.03: V6 vector-only rendering, analyser rows refit, equity fills row 2 — analyser row 1 right, equity row 2 left, matrix row 2 right, strip retired"
@@ -617,7 +617,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v6.06  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v6.07  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -660,14 +660,14 @@ int OnInit()
       EventSetMillisecondTimer(250);   // 4 Hz: smooth price-line countdown + hover states
 
    ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, true);
-   if(InpUseImageSkin)
+   if(SkinOn())
       Print("Z9 DZ-Trader PRO image skin ON -> MQL4\\Images\\", InpSkinFolder,
             " *", InpSkinExt, "   (expected files: hud", InpSkinExt, ", pa", InpSkinExt,
             ", eq", InpSkinExt, ", btn_*", InpSkinExt, ")");
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v6.06 Initialized.");
+   Print("Z9 DZ-Trader PRO v6.07 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -815,7 +815,7 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
    if(id != CHARTEVENT_OBJECT_CLICK)
       return;
 
-   if(InpUseImageSkin)
+   if(SkinOn())
      {
       //--- a bitmap click may arrive twice (OBJECT_CLICK + CLICK): run it once
       if(m_sk_last_click == sparam && GetTickCount() - m_sk_last_click_ms < 300)
@@ -2520,9 +2520,44 @@ void V6FirstClean()
    ChartRedraw(0);
   }
 
+//+------------------------------------------------------------------+
+//| BUILD 6.07: the 11 original actions, drawn straight into the      |
+//| left panel. No strip, no guards, same object names -> same clicks.|
+//+------------------------------------------------------------------+
+void RenderV6Buttons()
+  {
+   int bx0 = m_lay_top_x;
+   int by0 = m_lay_top_y;
+   int bw  = m_lay_top_w;
+   if(bw < 160) { bx0 = InpPanelX + 12; bw = 378; }
+   if(by0 <= 0)  by0 = 220;
+
+   CreateOrUpdateRect(GUI_TOP_PREFIX + "V6Bg", bx0, by0, bw, 62, InpPanelBgColor, CLR_BORDER);
+   CreateOrUpdateText(GUI_TOP_PREFIX + "V6Lbl", "ORDER CONTROL", bx0 + 8, by0 + 4, InpPanelMutedColor, 6, true, "Segoe UI");
+
+   string ids[11] = {"BtnPause","BtnLevels","BtnCloseBuys","BtnCloseSells","BtnDelPend",
+                     "BtnCloseAll","BtnBEAll","BtnTrailAll","BtnResetHalt","BtnSaveReport","BtnRefresh"};
+   string lbl[11] = {"PAUSE","LVLS","CLS BUY","CLS SELL","DEL PEND","CLS ALL",
+                     "BE ALL","TRAIL","RESET","SAVE","REFRESH"};
+   color  fgc[11] = {CLR_WARNING, CLR_CYAN, CLR_POSITIVE, CLR_NEON_RED, CLR_WARNING,
+                     CLR_NEON_RED, CLR_CYAN, CLR_LIME, CLR_POSITIVE, CLR_WARNING, InpPanelTextColor};
+   if(m_user_paused) { lbl[0] = "RESUME"; fgc[0] = CLR_POSITIVE; }
+
+   int bwid = (bw - 16 - 5 * 4) / 6;
+   if(bwid > 62) bwid = 62;
+   for(int i = 0; i < 11; i++)
+     {
+      int r = i / 6, c = i % 6;
+      CreateOrUpdateButtonEx(GUI_PREFIX + ids[i], lbl[i],
+                             bx0 + 8 + c * (bwid + 4), by0 + 16 + r * 24,
+                             bwid, 20, CLR_BTN_BG, fgc[i], CLR_BTN_BORDER, 6);
+     }
+  }
+
 void RenderTopStrip()
   {
    V6FirstClean();
+   if(InpThemeV6) { RenderV6Buttons(); return; }
    if(!InpShowTopStrip || m_lay_top_h <= 0 || m_lay_top_w < 160) return;
    int x = m_lay_top_x, y = m_lay_top_y, w = m_lay_top_w, h = m_lay_top_h;
 
@@ -2551,7 +2586,7 @@ void RenderTopStrip()
    //--- chart controls, docked at the right end of the strip
    int bw = 24, bh = 20, gap = 4;
    int bx = x + w - (5 * bw + 4 * gap) - 8;
-   if(InpUseImageSkin)
+   if(SkinOn())
      {
       //--- BUILD 5.51 (concept C): round icon buttons
       SkinImage(GUI_TOP_PREFIX + "BtnZoomOut", bx,       y + 6, 26, 26, SkinPath("nav_out.bmp"));
@@ -3374,7 +3409,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.06", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.07", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
@@ -3607,7 +3642,7 @@ void RenderEquityCurvePanel()
       double roi_min    = (base_eq > 0.0) ? ((closed_cur - base_eq) / base_eq) * 100.0 : 0.0;
       color  roi_clr    = (roi_min >= 0.0) ? CLR_POSITIVE : CLR_NEGATIVE;
 
-      if(InpUseImageSkin && (ew == EQ_PANEL_W || ew == EQ_NARROW_W))
+      if(SkinOn() && (ew == EQ_PANEL_W || ew == EQ_NARROW_W))
         {
          SkinCleanOnce();
          SkinImage(GUI_EQ_PREFIX + "SkinBg", ex, ey, ew, eh, SkinPath(ew == EQ_NARROW_W ? "eq_min_n.png" : "eq_min.png"));
@@ -4684,7 +4719,7 @@ void RenderProfitAnalyserPanel()
          CreateOrUpdateRect(GUI_PA_PREFIX + "Bg", px, py, pw, 34, InpPanelBgColor, CLR_NEON_VIO_MID);
          CreateOrUpdateRect(GUI_PA_PREFIX + "AccentTop", px, py, pw, 3, CLR_NEON_VIO, CLR_NEON_VIO);
          //--- BUILD 5.50: raised violet tab (concept C)
-         if(InpUseImageSkin)
+         if(SkinOn())
            {
             SkinImage(GUI_PA_PREFIX + "Tab", px + 10, py + 4, 176, 26, SkinPath("pa_tab.png"));
             CreateOrUpdateText(GUI_PA_PREFIX + "Title", "PROFIT ANALYSER", px + 22, py + 9, CLR_WHITE, 9, true, "Segoe UI");
@@ -6532,7 +6567,7 @@ void CreateOrUpdateTextAnchored(string name, string text, int x, int y, color te
 void CreateOrUpdateButtonEx(string name, string text, int x, int y, int w, int h, color bg_color, color text_color, color border_color, int font_size)
   {
    //--- Image skin: swap the native button for a baked 3-state bitmap
-   if(InpUseImageSkin)
+   if(SkinOn())
      {
       string pre = SkinSlug(text, w);
       if(StringLen(pre) > 0)
