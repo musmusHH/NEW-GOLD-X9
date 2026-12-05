@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.61"
+#property version   "5.62"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.61: packet 2 - Equity Curve flat card, six range pills (1D..ALL)"
+#property description "Z9 DZ-Trader PRO - BUILD 5.62: packet 3 - analyser flat card + violet vector tab, HUD 3 cards, equity 6 pills"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -581,7 +581,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v5.61  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v5.62  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -631,7 +631,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.61 Initialized.");
+   Print("Z9 DZ-Trader PRO v5.62 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -3227,7 +3227,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.61", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.62", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
@@ -4577,12 +4577,15 @@ void RenderProfitAnalyserPanel()
      }
    else
      {
-      CreateNeonHalo(GUI_PA_PREFIX, px, py, pw, ph, CLR_NEON_VIO, CLR_NEON_VIO_MID, CLR_NEON_VIO_DIM);
-      CreateOrUpdateRect(GUI_PA_PREFIX + "Bg", px, py, pw, ph, InpPanelBgColor, CLR_NEON_VIO_MID);
-      CreateOrUpdateRect(GUI_PA_PREFIX + "AccentTop", px, py, pw, 3, CLR_NEON_VIO, CLR_NEON_VIO);
-
-      //--- Header
-      CreateOrUpdateText(GUI_PA_PREFIX + "Title", "PROFIT ANALYSER", px + 12, py + 10, CLR_WHITE, 9, true, "Segoe UI");
+      //--- BUILD 5.62 (concept C): flat raised card, violet tab, no halo
+      string hpz[12] = {"HaloO_T","HaloO_B","HaloO_L","HaloO_R","HaloM_T","HaloM_B",
+                        "HaloM_L","HaloM_R","HaloC_T","HaloC_B","HaloC_L","HaloC_R"};
+      for(int hz = 0; hz < 12; hz++) ObjectDelete(0, GUI_PA_PREFIX + hpz[hz]);
+      CreateOrUpdateRect(GUI_PA_PREFIX + "Bg", px, py, pw, ph, InpPanelCardColor, CLR_BORDER);
+      CreateOrUpdateRect(GUI_PA_PREFIX + "AccentTop", px, py, pw, 2, CLR_NEON_VIO, CLR_NEON_VIO);
+      CreateOrUpdateRect(GUI_PA_PREFIX + "Tab", px + 10, py + 6, 168, 22, C'88,58,158', C'173,140,255');
+      CreateOrUpdateRect(GUI_PA_PREFIX + "TabEdge", px + 10, py + 6, 168, 1, C'196,168,255', C'196,168,255');
+      CreateOrUpdateText(GUI_PA_PREFIX + "Title", "ANALYSER", px + 22, py + 10, CLR_WHITE, 10, true, "Segoe UI");
      }
    //--- BUILD 5.34: the seven columns fit from 350 px up (a 1362 px chart gives
    //--- a 379 px analyser), so the full table stays exactly as in 5.27
