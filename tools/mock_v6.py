@@ -13,20 +13,20 @@ U = importlib.util.module_from_spec(spec); sys.modules["aui"] = U; spec.loader.e
 
 W, H = 1362, 653
 
-PAGE      = (5, 13, 22)
-CARD      = (10, 20, 33)
-CARD2     = (8, 16, 28)
-TILE      = (12, 23, 40)
-EDGE      = (22, 40, 61)
-EDGE_S    = (16, 30, 46)
-GOLD      = (232, 184, 75)
-GOLD_D    = (168, 132, 47)
-CYAN      = (53, 208, 192)
-PURPLE    = (139, 92, 246)
-GREEN     = (34, 197, 94)
-RED       = (239, 68, 68)
-TXT       = (230, 237, 247)
-MUT       = (124, 140, 164)
+PAGE      = (6, 10, 18)
+CARD      = (16, 31, 54)
+CARD2     = (12, 24, 44)
+TILE      = (19, 36, 62)
+EDGE      = (58, 96, 140)
+EDGE_S    = (40, 68, 100)
+GOLD      = (255, 199, 51)
+GOLD_D    = (214, 160, 30)
+CYAN      = (34, 236, 214)
+PURPLE    = (166, 107, 255)
+GREEN     = (32, 224, 106)
+RED       = (255, 76, 76)
+TXT       = (240, 246, 255)
+MUT       = (162, 182, 212)
 WHITE     = (255, 255, 255)
 
 img = Image.new("RGB", (W, H), PAGE)
@@ -57,6 +57,8 @@ EQ   = (M, 314, M + EQW, H - 12)
 MX   = (M + EQW + G, 314, W - M, H - 12)
 
 card(LEFT); card(PA); card(EQ); card(MX)
+for box, col in ((LEFT, GOLD), (PA, PURPLE), (EQ, CYAN), (MX, PURPLE)):
+    d.rounded_rectangle([box[0] + 6, box[1], box[2] - 6, box[1] + 2], 1, fill=col)
 
 # ------------------------------------------------------- LEFT: header + kpis
 lx0, ly0, lx1, ly1 = LEFT
@@ -341,26 +343,5 @@ for i, (num, name, tf, st, o1, s1, p1, o2, s2, p2, lock) in enumerate(T):
     else:
         t(bx + 8, ty + 1, "no position open", f(6, False), MUT)
 
-# ------------------------------------------- NEON GLOW ON THE CARD EDGES ONLY
-edge = Image.new("RGB", (W, H), (0, 0, 0))
-ed = ImageDraw.Draw(edge)
-
-
-def oline(box, col, r=8):
-    ed.rounded_rectangle(box, r, outline=col, width=1)
-
-
-oline(LEFT, (168, 132, 47), 10)      # gold panel edge
-oline(PA,   (124, 82, 214), 10)      # violet analyser edge
-oline(EQ,   (34, 150, 138), 10)      # cyan equity edge
-oline(MX,   (124, 82, 214), 10)      # violet matrix edge
-for i in range(len(T)):
-    bx = mx0 + 12 + (i % 3) * (tw + 10)
-    by = my0 + 34 + (i // 3) * (th + 10)
-    oline((bx, by, bx + tw, by + th), (46, 132, 178), 6)
-    oline((mx0 + 10, my0 + 34, mx1 - 10, my1 - 10), (18, 40, 62), 8)
-
-glow = edge.filter(ImageFilter.GaussianBlur(1.4))
-glow = ImageChops.add(glow, edge.filter(ImageFilter.GaussianBlur(3.2)))
-out = ImageChops.add(img, glow, scale=2.2)
-out.save("Z9_V6_MOCK_1362x653.png")
+img.save("Z9_V6_MOCK_1362x653.png")
+print("saved", img.size)
