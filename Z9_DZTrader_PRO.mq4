@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.57"
+#property version   "5.58"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.57: order pad in the top strip (plain function buttons), 96/110 px tiles"
+#property description "Z9 DZ-Trader PRO - BUILD 5.58: the top strip is forced on (buttons can never disappear), plain-function buttons"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -570,8 +570,17 @@ int OnInit()
       Print("  -> ", TerminalInfoString(TERMINAL_COMMONDATA_PATH), "\\Files\\");
      }
 
+   //--- BUILD 5.58: the execution pad lives in the top strip. A saved preset with
+   //--- InpShowTopStrip=false / InpTopStripH=40 would hide it completely, which is
+   //--- exactly what happened on the user's chart - force it back on.
+   if(!InpShowTopStrip || InpTopStripH < 78)
+     {
+      InpShowTopStrip = true;
+      InpTopStripH    = 78;
+      Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
+     }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v5.57  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v5.58  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -621,7 +630,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.57 Initialized.");
+   Print("Z9 DZ-Trader PRO v5.58 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -3226,7 +3235,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.57", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.58", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
