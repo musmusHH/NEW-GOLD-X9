@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.53"
+#property version   "5.54"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.53 concept C: icon tiles, bigger KPI type, card glyphs, KPI grid, round buttons"
+#property description "Z9 DZ-Trader PRO - BUILD 5.54 concept C: 60/80 px strategy tiles with both orders, taller matrix block"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -616,7 +616,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.53 (concept C) Initialized.");
+   Print("Z9 DZ-Trader PRO v5.54 (concept C) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2780,9 +2780,9 @@ void RenderDashboard()
    //--- 2x2 KPI Metric Cards
    int cur_y = y + 36;
    int kpi_w = (width - 28) / 2;
-   int kpi_h = 48;
+   int kpi_h = 44;
    int kpi_gap_x = 8;
-   int kpi_gap_y = 6;
+   int kpi_gap_y = 4;
    int kx1 = x + 10;
    int kx2 = kx1 + kpi_w + kpi_gap_x;
 
@@ -2827,7 +2827,7 @@ void RenderDashboard()
    CreateOrUpdateText(GUI_PREFIX + "Kpi4Sub", day_sub, kx2 + 9, ky2 + 33, InpPanelMutedColor, 7, false, "Consolas");
 
    //--- Telemetry Strip
-   cur_y += 108;
+   cur_y += 98;
    double spread_points = (Point > 0.0) ? ((Ask - Bid) / Point) : 0.0;
    color  spread_clr    = (spread_points <= InpMaxSpreadPoints) ? InpPanelMutedColor : CLR_NEGATIVE;
    int tele_dx = SkinOn() ? 12 : 0;
@@ -2837,7 +2837,7 @@ void RenderDashboard()
    CreateOrUpdateText(GUI_PREFIX + "TeleCfg", StringFormat("|  OCO:%s  |  CD:%dm  |  EXP:%.0fh", (InpCancelOppositePend ? "ON" : "OFF"), InpCooldownMinutes, InpPendingExpiryHours), x + 122 + tele_dx, cur_y + 5, InpPanelMutedColor, 7, false, "Consolas");
 
    //--- Risk Limits (Drawdown Meters)
-   cur_y += 29;
+   cur_y += 26;
    double daily_dd  = (m_initial_daily_equity > 0.0) ? MathMax(0.0, ((m_initial_daily_equity - equity) / m_initial_daily_equity) * 100.0) : 0.0;
    double total_dd  = (ref_peak > 0.0) ? MathMax(0.0, ((ref_peak - equity) / ref_peak) * 100.0) : 0.0;
    double daily_rem = MathMax(0.0, m_initial_daily_equity * (InpMaxDailyDDPercent - daily_dd) / 100.0);
@@ -2845,14 +2845,14 @@ void RenderDashboard()
 
    if(!SkinOn())
      {
-      CreateOrUpdateRect(GUI_PREFIX + "DDCard", x + 10, cur_y, width - 20, 78, InpPanelCardColor, CLR_BORDER);
+      CreateOrUpdateRect(GUI_PREFIX + "DDCard", x + 10, cur_y, width - 20, 66, InpPanelCardColor, CLR_BORDER);
       CreateOrUpdateText(GUI_PREFIX + "DDHdr", "RISK LIMITS", x + 18, cur_y + 6, CLR_INFO, 8, true, "Segoe UI");
      }
    DrawProgressBar(GUI_PREFIX + "DailyDD", x + 18, cur_y + 22, width - 36, "DAILY DD", daily_dd, InpMaxDailyDDPercent, daily_rem, CLR_POSITIVE);
-   DrawProgressBar(GUI_PREFIX + "TotalDD", x + 18, cur_y + 49, width - 36, "HWM DD  ", total_dd, InpMaxTotalDDPercent, total_rem, InpPanelHeaderColor);
+   DrawProgressBar(GUI_PREFIX + "TotalDD", x + 18, cur_y + 44, width - 36, "HWM DD  ", total_dd, InpMaxTotalDDPercent, total_rem, InpPanelHeaderColor);
 
    //--- Strategy Matrix (3x3 Grid with 2px Top Accent Strip)
-   cur_y += 85;
+   cur_y += 74;
    int active_cnt = 0;
    for(int a = 0; a < 9; a++)
      {
@@ -2872,10 +2872,10 @@ void RenderDashboard()
      }
 
    int grid_x = x + 18;
-   int grid_y = cur_y + 24;
+   int grid_y = cur_y + 21;
    int gap    = 6;
    int cell_w = (width - 36 - 2 * gap) / 3;
-   int cell_h = big_fr ? 70 : 50;
+   int cell_h = big_fr ? 80 : 60;   // BUILD 5.54: bigger strategy cards
 
    for(int i = 0; i < 9; i++)
      {
@@ -2920,7 +2920,7 @@ void RenderDashboard()
       if(SkinOn() && cell_w == 118)
         {
          SkinImage(StringFormat("%sCell%d", GUI_PREFIX, i), cx, cy, cell_w, cell_h,
-                   SkinPath((big_fr ? "cell70_" : "cell_") + cell_key));
+                   SkinPath((big_fr ? "cell80_" : "cell60_") + cell_key));
          ObjectDelete(0, StringFormat("%sTop%d", GUI_PREFIX, i));
         }
       else
@@ -2994,8 +2994,8 @@ void RenderDashboard()
          ObjectDelete(0, StringFormat("%sS%d_PL", GUI_PREFIX, i));
 
       //--- order blocks (two on the big tile, one on the compact tile)
-      int max_ord = big_fr ? 2 : 1;
-      int oy      = cy + (big_fr ? 27 : 26);
+      int max_ord = 2;   // BUILD 5.54: both orders on every tile size
+      int oy      = cy + (big_fr ? 28 : 24);
       for(int o = 0; o < 2; o++)
         {
          string pre = StringFormat("%sS%d_O%d", GUI_PREFIX, i, o);
@@ -3021,7 +3021,7 @@ void RenderDashboard()
          CreateOrUpdateText(pre + "SL", StringFormat("%s%s", sl_lbl, TilePx(g_ord_sl[o])), cx + 13, oy + 10, sl_clr, 6, false, "Consolas");
          CreateOrUpdateText(pre + "TP", StringFormat("TP %s", TilePx(g_ord_tp[o])), cx + 60, oy + 10, InpPanelMutedColor, 6, false, "Consolas");
 
-         oy += (big_fr ? 17 : 0);
+         oy += (big_fr ? 19 : 17);
         }
 
       //--- how much the trailing stop already protects
@@ -3038,7 +3038,7 @@ void RenderDashboard()
      }
 
    //--- Order Execution Bar
-   cur_y += (big_fr ? 265 : 205);
+   cur_y += (big_fr ? 292 : 232);
    if(!SkinOn())
      {
       CreateOrUpdateRect(GUI_PREFIX + "ActCard", x + 10, cur_y, width - 20, 126, InpPanelCardColor, CLR_BORDER);
@@ -3181,7 +3181,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.53", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.54", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block

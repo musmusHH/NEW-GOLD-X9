@@ -245,8 +245,8 @@ HUD_W, HUD_H = 402, 600
 def make_hud(halted=False, big=False):
     """big=True: strategy tiles are 70 px tall, everything below shifts 60 px."""
     W = HUD_W
-    H = HUD_H + (60 if big else 0)
-    dy = 60 if big else 0
+    H = HUD_H + (90 if big else 0)
+    dy = 90 if big else 0
     acc = RED if halted else CYAN
     c = panel_shell(W, H, accent=acc)
 
@@ -271,30 +271,30 @@ def make_hud(halted=False, big=False):
     d.line([(268, 9), (268, 31)], fill=(56, 189, 248, 90))
 
     # KPI 2x2 (EA geometry: 10,36 / 205,36 / 10,90 / 205,90 - 187x48)
-    kpi_card(c, 10, 36, 187, 48, GREEN,  "BALANCE", shape="donut")
-    kpi_card(c, 205, 36, 187, 48, BLUE,  "EQUITY", shape="curve")
-    kpi_card(c, 10, 90, 187, 48, VIOLET, "FLOATING P/L", shape="bars")
-    kpi_card(c, 205, 90, 187, 48, AMBER, "TODAY REALIZED", shape="clock")
+    kpi_card(c, 10, 44, 187, 44, GREEN,  "BALANCE", shape="donut")
+    kpi_card(c, 205, 44, 187, 44, BLUE,  "EQUITY", shape="curve")
+    kpi_card(c, 10, 92, 187, 44, VIOLET, "FLOATING P/L", shape="bars")
+    kpi_card(c, 205, 92, 187, 44, AMBER, "TODAY REALIZED", shape="clock")
 
     # telemetry strip (10,144 382x22)
-    rrect(c, (10, 144, 392, 166), 10, (20, 30, 48), (16, 24, 40), border=BORDER)
+    rrect(c, (10, 142, 392, 162), 10, (20, 30, 48), (16, 24, 40), border=BORDER)
     d = ImageDraw.Draw(c, "RGBA")
-    d.ellipse([18, 151, 26, 159], fill=GREEN + (255,))
+    d.ellipse([18, 148, 26, 156], fill=GREEN + (255,))
 
     # risk card (10,173 382x78)
-    card(c, 10, 173, 382, 78)
-    title_with_icon(c, 18, 178, "RISK LIMITS", (96, 165, 250), "shield", 13)
+    card(c, 10, 168, 382, 66)
+    title_with_icon(c, 18, 173, "RISK LIMITS", (96, 165, 250), "shield", 13)
 
     # strategy card (10,258 382x198 / 382x258)
-    card(c, 10, 258, 382, 198 + dy)
-    title_with_icon(c, 18, 263, "STRATEGY MATRIX", (34, 211, 238), "grid", 13)
+    card(c, 10, 238, 382, 230 + dy)
+    title_with_icon(c, 18, 241, "STRATEGY MATRIX", (34, 211, 238), "grid", 13)
 
     # action card (10,463 382x126)
-    card(c, 10, 463 + dy, 382, 126)
-    title_with_icon(c, 18, 468 + dy, "ORDER EXECUTION", (167, 139, 250), "bolt", 13)
+    card(c, 10, 474 + dy, 382, 112)
+    title_with_icon(c, 18, 479 + dy, "ORDER EXECUTION", (167, 139, 250), "bolt", 13)
 
     # footer hairline
-    hairlines(c, 18, W - 18, 566 + dy, (30, 46, 72))
+    hairlines(c, 18, W - 18, 590 + dy, (30, 46, 72))
 
     if big:
         name = "hud_halt_big.png" if halted else "hud_big.png"
@@ -527,10 +527,12 @@ def build_cells():
         img = make_cell(key, top, bg0, bg1, bd)
         p = os.path.join(OUT, f"cell_{key}.bmp".replace(".bmp", ".png"))
         img.save(p); made.append(p)
-        # 70 px tall twin for the big panel (two orders per tile)
-        img2 = make_cell(key, top, bg0, bg1, bd, h=70)
-        p2 = os.path.join(OUT, f"cell70_{key}.png")
-        img2.save(p2); made.append(p2)
+        # taller twins: 60 px (compact panel) and 80 px (big panel) - both carry
+        # two orders per tile in the BUILD 5.54 layout
+        for hh in (60, 70, 80):
+            img2 = make_cell(key, top, bg0, bg1, bd, h=hh)
+            p2 = os.path.join(OUT, f"cell{hh}_{key}.png")
+            img2.save(p2); made.append(p2)
     return made
 
 # ---- 3D progress bars ----------------------------------------------------
