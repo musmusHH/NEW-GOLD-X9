@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "6.05"
+#property version   "6.06"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
 #property description "Z9 DZ-Trader PRO - BUILD 6.03: V6 vector-only rendering, analyser rows refit, equity fills row 2 — analyser row 1 right, equity row 2 left, matrix row 2 right, strip retired"
@@ -617,7 +617,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v6.05  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v6.06  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -667,7 +667,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v6.05 Initialized.");
+   Print("Z9 DZ-Trader PRO v6.06 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2487,6 +2487,14 @@ string TilePx(double v)
 //+------------------------------------------------------------------+
 void TopStripButton(string id, string lbl, int idx, int x0, int y0, color bgc, color fg, color bdc)
   {
+   if(InpThemeV6)
+     {
+      //--- V6: six per row inside the 382 px left panel
+      int r6 = idx / 6;
+      int c6 = idx % 6;
+      CreateOrUpdateButtonEx(GUI_PREFIX + id, lbl, x0 + c6 * 62, y0 + r6 * 24, 58, 20, bgc, fg, bdc, 6);
+      return;
+     }
    CreateOrUpdateButtonEx(GUI_PREFIX + id, lbl, x0 + idx * 42, y0, 40, 22, bgc, fg, bdc, 6);
   }
 
@@ -2564,9 +2572,9 @@ void RenderTopStrip()
    //--- BUILD 5.56 (concept C): the whole ORDER EXECUTION pad lives in this strip,
    //--- so the HUD is free for taller strategy tiles. Object names stay in the
    //--- GUI_PREFIX namespace, so the existing click handlers keep working.
-   if(h >= 70)
+   if(h >= 62 || InpThemeV6)
      {
-      int ob_y  = y + h - 22 - 5;
+      int ob_y  = (InpThemeV6 ? y + 14 : y + h - 22 - 5);
       int ob_x  = x + 8;
       string pause_lbl = m_user_paused ? "RESUME" : "PAUSE";
       color  pause_fg  = m_user_paused ? CLR_POSITIVE : CLR_WARNING;
@@ -2792,9 +2800,9 @@ void LayoutRecalc()
       // the retired strip is re-hosted as the ORDER CONTROL block at the
       // bottom of the left panel, same 11 handlers, same two rows
       m_lay_top_x  = InpPanelX + 10;
-      m_lay_top_y  = M6 + r1h - 64;
+      m_lay_top_y  = M6 + r1h - 68;
       m_lay_top_w  = lw6 - 20;
-      m_lay_top_h  = 58;
+      m_lay_top_h  = 62;
       pa_h         = m_lay_pa_h;
       int ra6      = m_lay_pa_h - PA_HEAD_H - PA_FOOT_H;
       int rows6    = ra6 / 26;
@@ -3366,7 +3374,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.05", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.06", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
