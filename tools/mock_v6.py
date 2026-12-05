@@ -60,18 +60,16 @@ card(LEFT); card(PA); card(EQ); card(MX)
 
 # ------------------------------------------------------- LEFT: header + kpis
 lx0, ly0, lx1, ly1 = LEFT
-# logo shield
-d.rounded_rectangle([lx0 + 12, ly0 + 12, lx0 + 48, ly0 + 50], 8, fill=(24, 34, 22), outline=GOLD)
-d.text((lx0 + 30, ly0 + 31), "9", font=f(16), fill=GOLD, anchor="mm")
-t(lx0 + 58, ly0 + 15, "DZ-TRADER", f(11), GOLD)
-
-
-d.rounded_rectangle([lx0 + 130, ly0 + 15, lx0 + 158, ly0 + 29], 4, fill=GOLD)
-t(lx0 + 144, ly0 + 22, "PRO", f(8), (16, 12, 4), "mm")
-t(lx0 + 166, ly0 + 16, "LIVE", f(8), GREEN)
-# crown badge right
+# ORIGINAL X9 GOLD logo asset + original name
+lg = Image.open("brand/z9_mark_art.png").convert("RGB").resize((38, 38), Image.LANCZOS)
+img.paste(lg, (lx0 + 12, ly0 + 10))
+t(lx0 + 56, ly0 + 13, "GOLD", f(16), GOLD)
+t(lx0 + 106, ly0 + 13, "X9", f(16), GOLD)
+d.rounded_rectangle([lx0 + 134, ly0 + 15, lx0 + 162, ly0 + 29], 4, fill=GOLD)
+t(lx0 + 148, ly0 + 22, "PRO", f(8), (16, 12, 4), "mm")
+t(lx0 + 170, ly0 + 16, "LIVE", f(8), GREEN)
 d.rounded_rectangle([lx1 - 52, ly0 + 11, lx1 - 12, ly0 + 51], 8, fill=(11, 20, 32), outline=GOLD_D)
-t(lx1 - 32, ly0 + 31, "Z9", f(12), GOLD, "mm")
+t(lx1 - 32, ly0 + 31, "X9", f(12), GOLD, "mm")
 t(lx0 + 12, ly0 + 62, "XAUUSD  ·  M15  ·  MAGIC 909090  ·  9 STRATS", f(7, False), MUT)
 d.line([lx0 + 12, ly0 + 84, lx1 - 12, ly0 + 84], fill=EDGE_S, width=1)
 
