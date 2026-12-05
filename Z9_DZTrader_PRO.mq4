@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "6.07"
+#property version   "6.08"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
 #property description "Z9 DZ-Trader PRO - BUILD 6.03: V6 vector-only rendering, analyser rows refit, equity fills row 2 — analyser row 1 right, equity row 2 left, matrix row 2 right, strip retired"
@@ -617,7 +617,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v6.07  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v6.08  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -667,7 +667,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v6.07 Initialized.");
+   Print("Z9 DZ-Trader PRO v6.08 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2539,8 +2539,18 @@ void RenderV6Buttons()
                      "BtnCloseAll","BtnBEAll","BtnTrailAll","BtnResetHalt","BtnSaveReport","BtnRefresh"};
    string lbl[11] = {"PAUSE","LVLS","CLS BUY","CLS SELL","DEL PEND","CLS ALL",
                      "BE ALL","TRAIL","RESET","SAVE","REFRESH"};
-   color  fgc[11] = {CLR_WARNING, CLR_CYAN, CLR_POSITIVE, CLR_NEON_RED, CLR_WARNING,
-                     CLR_NEON_RED, CLR_CYAN, CLR_LIME, CLR_POSITIVE, CLR_WARNING, InpPanelTextColor};
+   color  fgc[11];
+   fgc[0]  = CLR_WARNING;
+   fgc[1]  = CLR_CYAN;
+   fgc[2]  = CLR_POSITIVE;
+   fgc[3]  = CLR_NEON_RED;
+   fgc[4]  = CLR_WARNING;
+   fgc[5]  = CLR_NEON_RED;
+   fgc[6]  = CLR_CYAN;
+   fgc[7]  = CLR_LIME;
+   fgc[8]  = CLR_POSITIVE;
+   fgc[9]  = CLR_WARNING;
+   fgc[10] = InpPanelTextColor;
    if(m_user_paused) { lbl[0] = "RESUME"; fgc[0] = CLR_POSITIVE; }
 
    int bwid = (bw - 16 - 5 * 4) / 6;
@@ -3409,7 +3419,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.07", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.08", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
