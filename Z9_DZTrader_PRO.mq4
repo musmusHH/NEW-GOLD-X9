@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.54"
+#property version   "5.55"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.54 concept C: 60/80 px strategy tiles with both orders, taller matrix block"
+#property description "Z9 DZ-Trader PRO - BUILD 5.55: forced Images sub-folder, bigger tiles, concept C skin"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -133,7 +133,7 @@ extern bool             InpPaShowPeriodStats   = true;           // Profit Analy
 extern bool             InpShowCandleCountdown = true;           // Candle Countdown Box (Solid Raised, Follows Current Candle)
 extern string           InpHeader0b            = "--- Image Skin (3D Bitmap UI) ---";
 extern bool             InpUseImageSkin        = false;          // Use Image Skin (assets live in MQL4\Images\Z9_DZTrader_PRO\)
-extern string           InpSkinFolder          = "";             // Sub-folder inside MQL4\Images ("" = Images root)
+extern string           InpSkinFolder          = "Z9_DZTrader_PRO\\"; // Assets folder inside MQL4\\Images ("" -> forced to it, "." = Images root)
 extern string           InpSkinExt             = ".bmp";          // Skin File Format (.bmp is native for MT4)
 extern bool             InpSkinButtonHover     = true;           // Highlight Buttons on Mouse Hover
 extern color            InpCountdownBgColor    = C'20,24,36';    // Countdown Box Background
@@ -334,6 +334,7 @@ bool              m_panel_minimized      = false;
 bool              m_show_swing_lines     = true;
 datetime          m_last_panel_update    = 0;
 string            m_gv_prefix            = "";
+string            m_skin_dir             = "";   // BUILD 5.55: normalised Images sub-folder
 
 //--- GUI Object Prefixes
 #define GUI_PREFIX    "Z9DZ_GUI_"
@@ -569,6 +570,10 @@ int OnInit()
       Print("  -> ", TerminalInfoString(TERMINAL_COMMONDATA_PATH), "\\Files\\");
      }
 
+   NormaliseSkinFolder();
+   Print("Z9 DZ-Trader PRO v5.55  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+         "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
+         (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
    m_eq_res_name      = "::Z9DZ_Eq_" + IntegerToString(ChartID()) + "_" + IntegerToString(InpMagicNumber);
    m_show_swing_lines = InpShowSwingLines;
@@ -616,7 +621,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.54 (concept C) Initialized.");
+   Print("Z9 DZ-Trader PRO v5.55 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2161,7 +2166,33 @@ string SkinPath(string file)
    if(p > 0) base = StringSubstr(base, 0, p);
    p = StringFind(base, ".bmp");
    if(p > 0) base = StringSubstr(base, 0, p);
-   return InpSkinFolder + base + InpSkinExt;
+   //--- BUILD 5.55: always resolve inside the dedicated sub-folder, never the
+   //--- Images root where another expert's assets may live
+   string dir = m_skin_dir;
+   if(StringLen(dir) == 0) dir = "Z9_DZTrader_PRO\\";
+   return dir + base + InpSkinExt;
+  }
+
+//--- BUILD 5.55: empty / trailing-slash handling so an old preset (or a saved
+//--- .set file with InpSkinFolder="") can never fall back to the Images root
+void NormaliseSkinFolder()
+  {
+   string d = InpSkinFolder;
+   StringTrimLeft(d);
+   StringTrimRight(d);
+   if(d == ".")                                    // explicit opt-in to the Images root
+     {
+      m_skin_dir = "";
+      return;
+     }
+   if(StringLen(d) == 0)
+      d = "Z9_DZTrader_PRO";                       // forced default
+   // strip any leading "Images\" the user may have typed
+   if(StringFind(d, "Images\\") == 0)
+      d = StringSubstr(d, 7);
+   if(StringGetCharacter(d, StringLen(d) - 1) != '\\')
+      d = d + "\\";
+   m_skin_dir = d;
   }
 
 //--- one-time wipe of the vector HUD so bitmaps are built clean
@@ -3181,7 +3212,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.54", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.55", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
