@@ -286,15 +286,13 @@ def make_hud(halted=False, big=False):
     title_with_icon(c, 18, 173, "RISK LIMITS", (96, 165, 250), "shield", 13)
 
     # strategy card (10,258 382x198 / 382x258)
-    card(c, 10, 238, 382, 230 + dy)
+    card(c, 10, 238, 382, 305 + dy)
     title_with_icon(c, 18, 241, "STRATEGY MATRIX", (34, 211, 238), "grid", 13)
 
     # action card (10,463 382x126)
-    card(c, 10, 474 + dy, 382, 112)
-    title_with_icon(c, 18, 479 + dy, "ORDER EXECUTION", (167, 139, 250), "bolt", 13)
 
     # footer hairline
-    hairlines(c, 18, W - 18, 590 + dy, (30, 46, 72))
+    hairlines(c, 18, W - 18, 578 + dy, (30, 46, 72))
 
     if big:
         name = "hud_halt_big.png" if halted else "hud_big.png"
@@ -529,7 +527,7 @@ def build_cells():
         img.save(p); made.append(p)
         # taller twins: 60 px (compact panel) and 80 px (big panel) - both carry
         # two orders per tile in the BUILD 5.54 layout
-        for hh in (60, 70, 80):
+        for hh in (60, 70, 80, 96, 110):
             img2 = make_cell(key, top, bg0, bg1, bd, h=hh)
             p2 = os.path.join(OUT, f"cell{hh}_{key}.png")
             img2.save(p2); made.append(p2)

@@ -88,7 +88,7 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
     skin_pa = (pa_w == PA_W)
 
     big   = (hud_h >= HUD_BIG_MIN_H)          # 70 px tiles only on a tall panel
-    cell_h = 80 if big else 60
+    cell_h = 110 if big else 96
 
     canvas = Image.new("RGB", (W, H), M.CHART_BG)
     d = ImageDraw.Draw(canvas, "RGBA")
@@ -297,7 +297,7 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
     for i, (key, lab, val, tf, orders) in enumerate(tiles):
         cx = 18 + (i % 3) * 124
         cy = 263 + (i // 3) * (cell_h + 6)
-        canvas.paste(img(("cell80_%s.png" if big else "cell60_%s.png") % key), (cx, cy))
+        canvas.paste(img(("cell110_%s.png" if big else "cell96_%s.png") % key), (cx, cy))
         tw_idx = d.textlength("S%d" % (i + 1), font=f_t5)
         d.text((cx + 112 - tw_idx, cy + cell_h - 12), "S%d" % (i + 1), font=f_t5, fill=M.MUTED)
         if M.os.path.exists(M.os.path.join(M.OUT, "tf_%s.png" % tf)):
@@ -312,7 +312,7 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
             tw = d.textlength(val, font=f_t2)
             d.text((cx + 112 - tw, cy + sy - 2), val, font=f_t2, fill=vc)
         if True:
-            oy = cy + (28 if big else 24)
+            oy = cy + (40 if big else 34)
             for (side, entry, sl, tp, trail) in orders[:2]:
                 is_buy = side == "BUY"
                 sc = M.GREEN if is_buy else M.RED
@@ -324,9 +324,9 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
                        fill=(163, 230, 53) if trail else M.MUTED)
                 d.text((cx + 13 + d.textlength(sl_txt, font=f_t5) + 7, oy + 10), "TP " + tp,
                        font=f_t5, fill=M.MUTED)
-                oy += 17
+                oy += (30 if big else 28)
             if len(orders) == 1 and orders[0][4]:
-                d.text((cx + 7, cy + 46), "LOCK +224.0 pts", font=f_t5, fill=(163, 230, 53))
+                d.text((cx + 7, cy + cell_h - 16), "LOCK +224.0 pts", font=f_t5, fill=(163, 230, 53))
         else:
             if orders:
                 side, entry, sl, tp, trail = orders[0]
@@ -338,19 +338,11 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
                 d.text((cx + 13, cy + 36), sl_txt, font=f_t5, fill=(163, 230, 53) if trail else M.MUTED)
                 d.text((cx + 13 + d.textlength(sl_txt, font=f_t5) + 7, cy + 36), "TP " + tp, font=f_t5, fill=M.MUTED)
 
-    rows_btn = [["PAUSE", "LVLS ON", "CLS BUY", "CLS SELL"],
-                ["DEL PEND", "CLOSE ALL", "BE ALL", "TRAIL"]]
-    for r, row in enumerate(rows_btn):
-        for i, cap in enumerate(row):
-            canvas.paste(img("btn_%s_n.png" % M.slug(cap)), (18 + i * 92, (546 if big else 497) + r * 27))
-    canvas.paste(img("btn_reset_halt_resume_n.png"), (18, (600 if big else 551)))
-    canvas.paste(img("btn_save_html_n.png"), (202, (600 if big else 551)))
-    canvas.paste(img("btn_refresh_n.png"), (294, (600 if big else 551)))
     canvas.paste(img("btn_minus_n.png"), (372, 8))
     canvas.paste(img("btn_minus_n.png"), (eq_x + eq_w - 30, eq_y + 8))
     for i, (cap, off) in enumerate((("ALL", -178), ("TODAY", -132), ("HWM", -84))):
         canvas.paste(img("pill_%s_n.png" % M.slug(cap)), (eq_x + eq_w - 10 + off, eq_y + 8))
-    d.text((18, (629 if big else 580)), "MAGIC: 909090  |  LOT 0.01  |  HIGH profile", font=M.F(M.MONO, 8), fill=M.MUTED)
+    d.text((18, (629 if big else 585)), "MAGIC: 909090  |  LOT 0.01  |  HIGH profile", font=M.F(M.MONO, 8), fill=M.MUTED)
 
     # ---- PA row values (sample day data)
     data = ["2026.11.27", "2026.11.26", "2026.11.25", "2026.11.24", "2026.11.21", "2026.11.20",

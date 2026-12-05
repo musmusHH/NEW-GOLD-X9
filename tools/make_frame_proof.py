@@ -14,7 +14,7 @@ M = P.M
 
 CW = 1283
 W, H = 1362, 653
-TOP_X, TOP_Y, TOP_H, PA_Y = 406, 8, 40, 56
+TOP_X, TOP_Y, TOP_H, PA_Y = 406, 8, 78, 8
 
 P.main(W, H, "frame_a.png", cw_used=CW)
 P.main(W, H - (PA_Y - TOP_Y), "frame_b.png", cw_used=CW)
@@ -40,6 +40,17 @@ d.text((cx, TOP_Y + 8), "2026.12.04", font=M.F(M.MONO_B, 8), fill=(255, 255, 255
 d.text((cx, TOP_Y + 19), "15:24:07", font=M.F(M.MONO_B, 11), fill=(233, 196, 106))
 d.text((cx + 104, TOP_Y + 9), "LONDON/NY", font=M.F(M.SANS_B, 8), fill=M.TXT)
 d.text((cx + 104, TOP_Y + 23), "SPREAD 42", font=M.F(M.MONO, 7), fill=M.MUTED)
+
+# ---- row 2: ORDER EXECUTION pad (BUILD 5.56)
+pad = ["PAUSE", "LVLS", "CLS BUY", "CLS SELL", "DEL PEND", "CLOSE ALL",
+       "BE ALL", "TRAIL", "RESET", "SAVE", "REFRESH"]
+pb_w, pb_h, pb_gap = 38, 22, 4
+pb_y = TOP_Y + TOP_H - pb_h - 6
+for i, cap in enumerate(pad):
+    px = TOP_X + 8 + i * (pb_w + pb_gap)
+    d.rounded_rectangle([px, pb_y, px + pb_w, pb_y + pb_h], radius=7, fill=(22, 32, 52), outline=(52, 70, 100))
+    fw = d.textlength(cap, font=M.F(M.SANS_B, 6))
+    d.text((px + (pb_w - fw) / 2, pb_y + 8), cap, font=M.F(M.SANS_B, 6), fill=M.TXT)
 
 bx = TOP_X + tw - (5 * 24 + 4 * 4) - 8
 for i, cap in enumerate(("-", "+", "<", ">", "|")):

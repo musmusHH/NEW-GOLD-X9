@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.55"
+#property version   "5.56"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.55: forced Images sub-folder, bigger tiles, concept C skin"
+#property description "Z9 DZ-Trader PRO - BUILD 5.56: order pad in the top strip, 96/110 px tiles, forced Images sub-folder"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -125,7 +125,7 @@ extern int              InpEqPanelMarginX      = 0;              // Right Panels
 extern int              InpEqGapX              = 4;              // BUILD 5.41: equity card hugs the HUD
 extern int              InpPaRightInset        = 8;              // BUILD 5.42: small margin so the - button stays visible
 extern bool             InpShowTopStrip        = true;           // BUILD 5.48: square frame - top strip panel
-extern int              InpTopStripH          = 40;             // top strip height
+extern int              InpTopStripH          = 78;             // top strip height (row 1 = info, row 2 = order buttons)
 extern int              InpEqPanelMarginY      = 0;              // Equity Panel Bottom Margin (Pixels)
 extern int              InpPaPanelY            = 0;              // Profit Analyser Top Y Position (Pixels)
 extern bool             InpReservePriceScale   = false;          // MT4 already leaves the price scale out of the chart width
@@ -571,7 +571,7 @@ int OnInit()
      }
 
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v5.55  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v5.56  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -621,7 +621,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.55 Initialized.");
+   Print("Z9 DZ-Trader PRO v5.56 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2472,6 +2472,53 @@ void RenderTopStrip()
       CreateOrUpdateButtonEx(GUI_TOP_PREFIX + "BtnFwd",     ">", bx + 84,     y + 10, bw, bh, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 9);
       CreateOrUpdateButtonEx(GUI_TOP_PREFIX + "BtnCenter",  "|", bx + 112,    y + 10, bw, bh, CLR_BTN_BG, CLR_CYAN, CLR_BTN_BORDER, 9);
      }
+
+   //--- BUILD 5.56 (concept C): the whole ORDER EXECUTION pad lives in this strip,
+   //--- so the HUD is free for taller strategy tiles. Object names stay in the
+   //--- GUI_PREFIX namespace, so the existing click handlers keep working.
+   if(h >= 70)
+     {
+      int ob_w  = 38, ob_h = 22, ob_gap = 4;
+      int ob_y  = y + h - ob_h - 6;
+      int ob_x  = x + 8;
+      int ob_i  = 0;
+
+      #define TOP_BTN(id, lbl, fg, bgc, bdc) \
+         CreateOrUpdateButtonEx(GUI_PREFIX + id, lbl, ob_x + (ob_i++) * (ob_w + ob_gap), ob_y, ob_w, ob_h, bgc, fg, bdc, 6);
+
+      string pause_lbl = m_user_paused ? "RESUME" : "PAUSE";
+      color  pause_fg  = m_user_paused ? CLR_POSITIVE : CLR_WARNING;
+      TOP_BTN("BtnPause",      pause_lbl, pause_fg, CLR_BTN_BG, CLR_BTN_BORDER);
+      TOP_BTN("BtnLevels",     m_show_swing_lines ? "LVLS" : "LVLS", m_show_swing_lines ? CLR_CYAN : InpPanelMutedColor, CLR_BTN_BG, CLR_BTN_BORDER);
+      TOP_BTN("BtnCloseBuys",  "CLS BUY", CLR_BUY_BTN_FG, CLR_BTN_BG, CLR_BTN_BORDER);
+      TOP_BTN("BtnCloseSells", "CLS SELL", CLR_SELL_BTN_FG, CLR_BTN_BG, CLR_BTN_BORDER);
+      TOP_BTN("BtnDelPend",    "DEL PEND", CLR_WARNING, CLR_BTN_BG, CLR_BTN_BORDER);
+      TOP_BTN("BtnCloseAll",   "CLOSE ALL", CLR_BTN_RED_FG, CLR_BTN_RED, CLR_BTN_RED_BD);
+      TOP_BTN("BtnBEAll",      "BE ALL", CLR_CYAN, CLR_BTN_BG, CLR_BTN_BORDER);
+      TOP_BTN("BtnTrailAll",   "TRAIL", CLR_LIME, CLR_BTN_BG, CLR_BTN_BORDER);
+      color reset_bg2 = halted ? CLR_BTN_RST_HALT : CLR_BTN_RST_BG;
+      color reset_fg2 = halted ? CLR_WHITE : CLR_POSITIVE;
+      color reset_bd2 = halted ? CLR_NEON_RED : C'0,190,160';
+      TOP_BTN("BtnResetHalt",  halted ? "RESET HALT" : "RESET", reset_fg2, reset_bg2, reset_bd2);
+      TOP_BTN("BtnSaveReport", "SAVE", CLR_WARNING, CLR_BTN_BG, C'120,86,10');
+      TOP_BTN("BtnRefresh",    "REFRESH", InpPanelTextColor, CLR_BTN_BG, CLR_BTN_BORDER);
+      #undef TOP_BTN
+     }
+   else
+     {
+      //--- narrow strip: never leave stale buttons behind
+      ObjectDelete(0, GUI_PREFIX + "BtnPause");
+      ObjectDelete(0, GUI_PREFIX + "BtnLevels");
+      ObjectDelete(0, GUI_PREFIX + "BtnCloseBuys");
+      ObjectDelete(0, GUI_PREFIX + "BtnCloseSells");
+      ObjectDelete(0, GUI_PREFIX + "BtnDelPend");
+      ObjectDelete(0, GUI_PREFIX + "BtnCloseAll");
+      ObjectDelete(0, GUI_PREFIX + "BtnBEAll");
+      ObjectDelete(0, GUI_PREFIX + "BtnTrailAll");
+      ObjectDelete(0, GUI_PREFIX + "BtnResetHalt");
+      ObjectDelete(0, GUI_PREFIX + "BtnSaveReport");
+      ObjectDelete(0, GUI_PREFIX + "BtnRefresh");
+     }
   }
 
 void ChartZoomStep(int dir)
@@ -2559,7 +2606,7 @@ void LayoutRecalc()
    int px = cw - pw;
    //--- BUILD 5.48: the top strip closes the square frame around the chart
    m_lay_top_h = InpShowTopStrip ? InpTopStripH : 0;
-   int pa_top  = InpPaPanelY + (m_lay_top_h > 0 ? m_lay_top_h + LAYOUT_GAP : 0);
+   int pa_top  = InpPaPanelY;   // BUILD 5.56: the taller strip must not shorten the analyser
    //--- BUILD 5.39: if the right-hand column would be too tight for the seven
    //--- analyser columns, the equity card switches to its 415 px skin so the
    //--- column keeps real width instead of being squeezed.
@@ -2906,7 +2953,7 @@ void RenderDashboard()
    int grid_y = cur_y + 21;
    int gap    = 6;
    int cell_w = (width - 36 - 2 * gap) / 3;
-   int cell_h = big_fr ? 80 : 60;   // BUILD 5.54: bigger strategy cards
+   int cell_h = big_fr ? 110 : 96;  // BUILD 5.56: the action pad moved out, the tiles take the space
 
    for(int i = 0; i < 9; i++)
      {
@@ -2951,7 +2998,7 @@ void RenderDashboard()
       if(SkinOn() && cell_w == 118)
         {
          SkinImage(StringFormat("%sCell%d", GUI_PREFIX, i), cx, cy, cell_w, cell_h,
-                   SkinPath((big_fr ? "cell80_" : "cell60_") + cell_key));
+                   SkinPath((big_fr ? "cell110_" : "cell96_") + cell_key));
          ObjectDelete(0, StringFormat("%sTop%d", GUI_PREFIX, i));
         }
       else
@@ -3026,7 +3073,7 @@ void RenderDashboard()
 
       //--- order blocks (two on the big tile, one on the compact tile)
       int max_ord = 2;   // BUILD 5.54: both orders on every tile size
-      int oy      = cy + (big_fr ? 28 : 24);
+      int oy      = cy + (big_fr ? 40 : 34);
       for(int o = 0; o < 2; o++)
         {
          string pre = StringFormat("%sS%d_O%d", GUI_PREFIX, i, o);
@@ -3052,7 +3099,7 @@ void RenderDashboard()
          CreateOrUpdateText(pre + "SL", StringFormat("%s%s", sl_lbl, TilePx(g_ord_sl[o])), cx + 13, oy + 10, sl_clr, 6, false, "Consolas");
          CreateOrUpdateText(pre + "TP", StringFormat("TP %s", TilePx(g_ord_tp[o])), cx + 60, oy + 10, InpPanelMutedColor, 6, false, "Consolas");
 
-         oy += (big_fr ? 19 : 17);
+         oy += (big_fr ? 30 : 28);
         }
 
       //--- how much the trailing stop already protects
@@ -3062,57 +3109,21 @@ void RenderDashboard()
                                                 : (g_ord_entry[0] - g_ord_sl[0]);
          CreateOrUpdateText(StringFormat("%sS%d_LOCK", GUI_PREFIX, i),
                             StringFormat("LOCK +%.2f pts", prot / (Point > 0.0 ? Point : 0.0001)),
-                            cx + 7, cy + 46, CLR_LIME, 6, true, "Consolas");
+                            cx + 7, cy + cell_h - 16, CLR_LIME, 6, true, "Consolas");
         }
       else
          ObjectDelete(0, StringFormat("%sS%d_LOCK", GUI_PREFIX, i));
      }
 
-   //--- Order Execution Bar
-   cur_y += (big_fr ? 292 : 232);
-   if(!SkinOn())
-     {
-      CreateOrUpdateRect(GUI_PREFIX + "ActCard", x + 10, cur_y, width - 20, 126, InpPanelCardColor, CLR_BORDER);
-      CreateOrUpdateText(GUI_PREFIX + "ActHdr", "ORDER EXECUTION", x + 18, cur_y + 6, CLR_INFO, 8, true, "Segoe UI");
-     }
-
-   int bx     = x + 18;
-   int btn_y1 = cur_y + 23;
-   int btn_y2 = cur_y + 50;
-   int btn_y3 = cur_y + 77;
-   int gapb   = 5;
-   int bw     = (width - 36 - 3 * gapb) / 4;
-   int bh     = 22;
-
-   string pause_lbl = m_user_paused ? "RESUME" : "PAUSE";
-   color  pause_fg  = m_user_paused ? CLR_POSITIVE : CLR_WARNING;
-   CreateOrUpdateButtonEx(GUI_PREFIX + "BtnPause",      pause_lbl,                               bx + 0*(bw+gapb), btn_y1, bw, bh, CLR_BTN_BG, pause_fg, CLR_BTN_BORDER, 8);
-   CreateOrUpdateButtonEx(GUI_PREFIX + "BtnLevels",     m_show_swing_lines ? "LVLS ON" : "LVLS OFF", bx + 1*(bw+gapb), btn_y1, bw, bh, CLR_BTN_BG, m_show_swing_lines ? CLR_CYAN : InpPanelMutedColor, CLR_BTN_BORDER, 8);
-   CreateOrUpdateButtonEx(GUI_PREFIX + "BtnCloseBuys",  "CLS BUY",                               bx + 2*(bw+gapb), btn_y1, bw, bh, CLR_BTN_BG, CLR_BUY_BTN_FG, CLR_BTN_BORDER, 8);
-   CreateOrUpdateButtonEx(GUI_PREFIX + "BtnCloseSells", "CLS SELL",                              bx + 3*(bw+gapb), btn_y1, bw, bh, CLR_BTN_BG, CLR_SELL_BTN_FG, CLR_BTN_BORDER, 8);
-
-   CreateOrUpdateButtonEx(GUI_PREFIX + "BtnDelPend",    "DEL PEND",  bx + 0*(bw+gapb), btn_y2, bw, bh, CLR_BTN_BG,  CLR_WARNING,    CLR_BTN_BORDER, 8);
-   CreateOrUpdateButtonEx(GUI_PREFIX + "BtnCloseAll",   "CLOSE ALL", bx + 1*(bw+gapb), btn_y2, bw, bh, CLR_BTN_RED, CLR_BTN_RED_FG, CLR_BTN_RED_BD, 8);
-   CreateOrUpdateButtonEx(GUI_PREFIX + "BtnBEAll",      "BE ALL",    bx + 2*(bw+gapb), btn_y2, bw, bh, CLR_BTN_BG,  CLR_CYAN,       CLR_BTN_BORDER, 8);
-   CreateOrUpdateButtonEx(GUI_PREFIX + "BtnTrailAll",   "TRAIL",     bx + 3*(bw+gapb), btn_y2, bw, bh, CLR_BTN_BG,  CLR_LIME,       CLR_BTN_BORDER, 8);
-
-   //--- Row 3: HALT RESET (Neon highlighted when halted) + SAVE HTML REPORT + REFRESH
-   int big_w = bw * 2 + gapb;
-   color reset_bg = halted ? CLR_BTN_RST_HALT : CLR_BTN_RST_BG;
-   color reset_fg = halted ? CLR_WHITE : CLR_POSITIVE;
-   color reset_bd = halted ? CLR_NEON_RED : C'0,190,160';
-   string reset_lbl = halted ? "RESET HALT  |  TRADE AGAIN" : "RESET HALT / RESUME";
-   CreateOrUpdateButtonEx(GUI_PREFIX + "BtnResetHalt",  reset_lbl, bx, btn_y3, big_w, bh, reset_bg, reset_fg, reset_bd, 8);
-   CreateOrUpdateButtonEx(GUI_PREFIX + "BtnSaveReport", "SAVE HTML", bx + 2*(bw+gapb), btn_y3, bw, bh, CLR_BTN_BG, CLR_WARNING, C'120,86,10', 7);
-   CreateOrUpdateButtonEx(GUI_PREFIX + "BtnRefresh",    "REFRESH",   bx + 3*(bw+gapb), btn_y3, bw, bh, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 7);
-
+   //--- BUILD 5.56: the ORDER EXECUTION pad moved to the top-centre strip
+   cur_y += (big_fr ? 363 : 321);   // BUILD 5.56: 110/96 px tiles, no button block
    //--- Footer telemetry
    string halt_info = halted ? (m_total_halted ? "HWM DD HALT ACTIVE" : "DAILY DD HALT ACTIVE") : "RISK GUARD ARMED";
    string lot_txt = StringFormat("LOT %.2f", CurrentCompoundLot());
    if(InpLotSizingMethod == LOT_COMPOUND)
       lot_txt = StringFormat("LOT %.2f (L%d)", CurrentCompoundLot(), m_comp_level);
-   CreateOrUpdateText(GUI_PREFIX + "FooterInfo", StringFormat("MAGIC: %d  |  %s  |  %s", InpMagicNumber, lot_txt, FreqToString(InpTradeFrequency)), x + 18, btn_y3 + 29, InpPanelMutedColor, 7, false, "Consolas");
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "FooterHalt", halt_info, x + width - 18, btn_y3 + 29, halted ? CLR_NEGATIVE : CLR_POSITIVE, 7, halted, "Consolas", ANCHOR_RIGHT_UPPER);
+   CreateOrUpdateText(GUI_PREFIX + "FooterInfo", StringFormat("MAGIC: %d  |  %s  |  %s", InpMagicNumber, lot_txt, FreqToString(InpTradeFrequency)), x + 18, cur_y + 10, InpPanelMutedColor, 7, false, "Consolas");
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "FooterHalt", halt_info, x + width - 18, cur_y + 10, halted ? CLR_NEGATIVE : CLR_POSITIVE, 7, halted, "Consolas", ANCHOR_RIGHT_UPPER);
 
    //--- BUILD 5.25: account/session block that fills the panel down to the shared bottom line
    RenderHudExtension(x, y, width, height, halted);
@@ -3212,7 +3223,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.55", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.56", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
