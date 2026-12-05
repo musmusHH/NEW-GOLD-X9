@@ -140,7 +140,7 @@ tb = (px0 + 10, py0 + 34, px0 + 372, py1 - 10)
 card(tb, 6, (9, 17, 28), (7, 14, 24), EDGE_S)
 t(tb[0] + 10, tb[1] + 7, "DAILY PERFORMANCE  (SERVER TIME)", f(8), MUT)
 cols = ["DATE", "LOT", "TRADES", "$/TRADE", "PROFIT", "GAIN", "W/R"]
-cw = [66, 40, 46, 58, 62, 54, 40]
+cw = [52, 34, 42, 56, 62, 50, 34]
 cx = tb[0] + 10
 for i, c in enumerate(cols):
     t(cx, tb[1] + 26, c, f(7, False), MUT)
@@ -157,17 +157,17 @@ data = [("12.04", "0.04", "4", "$15.61", "-$62.44", "-8.06%", "75%", RED),
         ("11.25", "0.04", "4", "-$2.15", "-$8.61", "-1.37%", "50%", RED),
         ("11.20", "0.10", "1", "-$2.21", "-$2.21", "-0.35%", "0%", RED)]
 for i, r in enumerate(data):
-    yyy = tb[1] + 44 + i * 15
+    yyy = tb[1] + 44 + i * 13
     cx = tb[0] + 10
     for j, v in enumerate(r[:7]):
         col = WHITE if j < 4 else (r[7] if j >= 4 else WHITE)
-        t(cx, yyy, v, f(7, j == 0), col)
+        t(cx, yyy, v, f(6, j == 0), col)
         cx += cw[j]
-d.line([tb[0] + 8, tb[1] + 176, tb[2] - 8, tb[1] + 176], fill=EDGE_S, width=1)
+d.line([tb[0] + 8, tb[1] + 174, tb[2] - 8, tb[1] + 174], fill=EDGE_S, width=1)
 tot = ["TOTAL", "0.72", "54", "+$1.49", "+$80.49", "+12.75%", "78%"]
 cx = tb[0] + 10
 for j, v in enumerate(tot):
-    t(cx, tb[1] + 182, v, f(8), GREEN if j >= 4 else TXT)
+    t(cx, tb[1] + 179, v, f(8), GREEN if j >= 5 else TXT)
     cx += cw[j]
 
 # summary card
