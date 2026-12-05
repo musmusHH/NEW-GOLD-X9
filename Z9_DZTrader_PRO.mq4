@@ -2862,7 +2862,6 @@ void LayoutRecalc()
       pa_h = m_lay_pa_h;
      }
   }
-  }
 
 //--- recompute the layout whenever the chart area really changed
 void LayoutEnsure()
