@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.66"
+#property version   "5.67"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.66: bitmap glyphs inside the HUD cards and beside the equity title"
+#property description "Z9 DZ-Trader PRO - BUILD 5.67: rounded corners on every vector card (4 corner bitmaps per card)"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -581,7 +581,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v5.66  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v5.67  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -631,7 +631,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.66 Initialized.");
+   Print("Z9 DZ-Trader PRO v5.67 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2453,6 +2453,19 @@ void TopStripButton(string id, string lbl, int idx, int x0, int y0, color bgc, c
    CreateOrUpdateButtonEx(GUI_PREFIX + id, lbl, x0 + idx * 42, y0, 40, 22, bgc, fg, bdc, 6);
   }
 
+//+------------------------------------------------------------------+
+//| BUILD 5.67: rounded corners for a vector card (4 corner bitmaps)  |
+//+------------------------------------------------------------------+
+void RoundCardCorners(string prefix, int cx0, int cy0, int cw, int ch)
+  {
+   if(!SkinOn())
+      return;
+   SkinImage(prefix + "Rtl", cx0,            cy0,            12, 12, SkinPath("card_tl.bmp"));
+   SkinImage(prefix + "Rtr", cx0 + cw - 12,  cy0,            12, 12, SkinPath("card_tr.bmp"));
+   SkinImage(prefix + "Rbl", cx0,            cy0 + ch - 12,  12, 12, SkinPath("card_bl.bmp"));
+   SkinImage(prefix + "Rbr", cx0 + cw - 12,  cy0 + ch - 12,  12, 12, SkinPath("card_br.bmp"));
+  }
+
 void RenderTopStrip()
   {
    if(!InpShowTopStrip || m_lay_top_h <= 0 || m_lay_top_w < 160) return;
@@ -2963,6 +2976,12 @@ void RenderDashboard()
      }
 
    CreateOrUpdateRect(GUI_PREFIX + "StratCard", x + 10, cur_y, width - 20, (big_fr ? 320 : 300), InpPanelCardColor, CLR_BORDER);
+   //--- BUILD 5.67: round every vector card (drawn last -> on top of the rects)
+   RoundCardCorners(GUI_PREFIX + "K1", card_x,       cur_y + 2,   card_w, 54);
+   RoundCardCorners(GUI_PREFIX + "K2", card_x,       cur_y + 62,  card_w, 58);
+   RoundCardCorners(GUI_PREFIX + "K3", card_x,       cur_y + 126, card_w, 50);
+   RoundCardCorners(GUI_PREFIX + "DD", x + 10,       cur_y - 74,  width - 20, 66);
+   RoundCardCorners(GUI_PREFIX + "SM", x + 10,       cur_y,       width - 20, (big_fr ? 320 : 300));
    ObjectDelete(0, GUI_PREFIX + "StratHdr");
    CreateOrUpdateText(GUI_PREFIX + "StratCnt", StringFormat("%d/9 ACTIVE", active_cnt), x + 168, cur_y + 5, CLR_CYAN, 7, true, "Segoe UI");
 
@@ -3240,7 +3259,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.66", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.67", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
