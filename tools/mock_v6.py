@@ -94,17 +94,23 @@ for i, (lab, val, col) in enumerate(rows):
     t(lx0 + 44, cy + 5, lab, f(9), MUT)
     t(lx1 - 16, cy + 2, val, f(13), col, "ra")
 
-# risk box
-rb = (lx0 + 12, ly0 + 186, lx1 - 12, ly0 + 240)
+# risk box WITH PROGRESS BARS
+rb = (lx0 + 12, ly0 + 186, lx1 - 12, ly0 + 234)
 card(rb, 6, (9, 17, 28), (7, 14, 24), EDGE_S)
-t(rb[0] + 10, rb[1] + 7, "RISK & PERFORMANCE", f(9), MUT)
-risk = [("RISK MODE", "ATR %"), ("RISK PER TRADE", "1.00%"), ("MAX DRAWDOWN", "10.00%"),
-        ("DAILY LOSS LIMIT", "5.00%"), ("PF", "1.31"), ("TRADES", "1,875")]
-for i, (k, v) in enumerate(risk):
-    cx = rb[0] + 10 + (i % 2) * 196
-    cyy = rb[1] + 19 + (i // 2) * 14
-    t(cx, cyy, k, f(7, False), MUT)
-    t(cx + 182, cyy, v, f(8), TXT, "ra")
+t(rb[0] + 10, rb[1] + 5, "RISK LIMITS", f(7), MUT)
+t(rb[2] - 8, rb[1] + 5, "PF 1.31  ·  1,875 TRADES", f(6, False), MUT, "ra")
+def bar(bx, by, bw, pct, col):
+    d.rounded_rectangle([bx, by, bx + bw, by + 5], 3, fill=(18, 28, 42))
+    fill_w = max(3, int(bw * min(1.0, pct)))
+    d.rounded_rectangle([bx, by, bx + fill_w, by + 5], 3, fill=col)
+for i, (lab, cur, lim, pct, col) in enumerate([
+        ("DAILY DD", "1.24%", "10.00%", 0.124, GREEN),
+        ("HWM DD",   "3.10%", "50.00%", 0.062, CYAN)]):
+    yy = rb[1] + 17 + i * 20
+    t(rb[0] + 10, yy, lab, f(6, False), MUT)
+    t(rb[0] + 86, yy, cur + " / " + lim, f(7), col)
+    t(rb[2] - 8, yy, "REM " + ("$1,340" if i == 0 else "$3,560"), f(6, False), MUT, "ra")
+    bar(rb[0] + 10, yy + 10, rb[2] - rb[0] - 20, pct, col)
 
 # order control — ORIGINAL EA functions, BUY/SELL removed (no manual trading)
 oc_y = ly1 - 50
@@ -181,19 +187,46 @@ for i, (k, v, c) in enumerate(sm):
     else:
         t(sb[2] - 8, yyy, v, f(7), c, "ra")
 
-# period card
+# third card = the ORIGINAL PROFIT ANALYSER block
 pb = (sb[2] + 10, py0 + 34, px1 - 10, py1 - 10)
 card(pb, 6, (9, 17, 28), (7, 14, 24), EDGE_S)
-t(pb[0] + 10, pb[1] + 7, "ENGINE PROFILE  (THIS EA)", f(8), MUT)
-pa_ = [("SYMBOL", "XAUUSD", TXT), ("TIMEFRAME", "M15 / H1 / H4 / D1", TXT), ("MAGIC", "909090", TXT),
-       ("TOTAL TRADES", "1,875", TXT), ("TOTAL PIPS", "12,486.0", TXT), ("AVERAGE PIPS", "6.66", TXT),
-       ("BEST TRADE", "+$41.88", GREEN), ("WORST TRADE", "-$46.12", RED),
-       ("MAX DRAWDOWN", "-$202.93", RED), ("RECOVERY FACTOR", "9.60", TXT),
-       ("START BALANCE", "$200.00", TXT), ("CURRENT BALANCE", "$2,148.83", TXT)]
-for i, (k, v, c) in enumerate(pa_):
-    yyy = pb[1] + 24 + i * 17
-    t(pb[0] + 10, yyy, k, f(7, False), MUT)
-    t(pb[2] - 8, yyy, v, f(8), c, "ra")
+t(pb[0] + 10, pb[1] + 6, "PROFIT ANALYSER", f(8), MUT)
+t(pb[2] - 8, pb[1] + 6, "ALL TIME  +$80.49 (+12.75%)", f(7), GREEN, "ra")
+
+# 10-day strip
+k10 = [("10D NET", "+$80.49", GREEN), ("10D TRADES", "54", TXT), ("10D $/TRADE", "+$1.49", GREEN),
+       ("10D W/R", "78%", TXT), ("10D LOT", "0.72", TXT)]
+cw10 = (pb[2] - pb[0] - 20) // 5
+for i, (k, v, c) in enumerate(k10):
+    bx = pb[0] + 10 + i * cw10
+    U.rrect(img, (bx, pb[1] + 20, bx + cw10 - 4, pb[1] + 46), 3, (12, 22, 36), (9, 16, 26), EDGE_S, 1, gloss=False)
+    t(bx + 5, pb[1] + 24, k, f(6, False), MUT)
+    t(bx + 5, pb[1] + 33, v, f(8), c)
+
+# wins / losses boxes
+for i, (k, v, c) in enumerate([("WINS", "42", GREEN), ("LOSSES", "12", RED)]):
+    bx = pb[0] + 10 + i * ((pb[2] - pb[0] - 20) // 2 + 2)
+    w = (pb[2] - pb[0] - 24) // 2
+    U.rrect(img, (bx, pb[1] + 52, bx + w, pb[1] + 78), 3, (12, 22, 36), (9, 16, 26), c, 1, gloss=False)
+    t(bx + 6, pb[1] + 56, k, f(6, False), MUT)
+    t(bx + w - 6, pb[1] + 60, v, f(11), c, "ra")
+
+# win rate / max dd bars
+for i, (k, v, pct, c) in enumerate([("WIN RATE", "77.8%", 0.778, GREEN), ("MAX DD", "-$66.02", 0.52, RED)]):
+    yy = pb[1] + 86 + i * 26
+    t(pb[0] + 10, yy, k, f(6, False), MUT)
+    t(pb[2] - 8, yy, v, f(8), c, "ra")
+    bar(pb[0] + 10, yy + 11, pb[2] - pb[0] - 20, pct, c)
+
+# net + trades
+t(pb[0] + 10, pb[2] and pb[1] + 140, "NET", f(6, False), MUT)
+t(pb[0] + 40, pb[1] + 137, "+$80.49", f(10), GREEN)
+t(pb[0] + 150, pb[1] + 140, "TRADES", f(6, False), MUT)
+t(pb[0] + 192, pb[1] + 137, "54", f(10), TXT)
+d.line([pb[0] + 8, pb[1] + 156, pb[2] - 8, pb[1] + 156], fill=EDGE_S, width=1)
+t(pb[0] + 10, pb[1] + 161, "SD GAIN +12.75%", f(6, False), MUT)
+t(pb[0] + 118, pb[1] + 161, "W/L 42/12", f(6, False), MUT)
+t(pb[2] - 8, pb[1] + 173, "SHOWING 1D OF 10 DAYS", f(6, False), CYAN, "ra")
 
 # countdown card (top-right, above analyser)
 cdb = (px1 - 118, py0 - 4, px1, py0 + 30)
