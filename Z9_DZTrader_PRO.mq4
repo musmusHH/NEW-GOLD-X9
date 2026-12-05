@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.60"
+#property version   "5.61"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.60: HUD rebuilt - 3 stacked cards (ACCOUNT/EQUITY/FLOATING), no telemetry strip"
+#property description "Z9 DZ-Trader PRO - BUILD 5.61: packet 2 - Equity Curve flat card, six range pills (1D..ALL)"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -233,7 +233,8 @@ int               m_eq_closed_trades     = 0;
 int               m_last_history_total   = -1;
 bool              m_eq_dirty             = true;
 double            m_eq_start_balance     = 0.0;
-int               m_eq_filter_mode       = 0;     // 0=ALL, 1=TODAY
+int               m_eq_filter_mode       = 0;     // 0=ALL, 1=TODAY, 2=RANGE
+int               m_eq_range_days        = 0;     // 0=ALL, 1,7,30,90,365
 bool              m_eq_show_hwm          = true;
 bool              m_eq_minimized         = false;
 uint              m_eq_pixels[];
@@ -580,7 +581,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v5.60  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v5.61  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -630,7 +631,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.60 Initialized.");
+   Print("Z9 DZ-Trader PRO v5.61 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -919,9 +920,16 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
       RenderEquityCurvePanel();
       ChartRedraw(0);
      }
-   else if(sparam == GUI_EQ_PREFIX + "BtnHWM")
+   else if(sparam == GUI_EQ_PREFIX + "BtnEq1D" || sparam == GUI_EQ_PREFIX + "BtnEq1W" ||
+           sparam == GUI_EQ_PREFIX + "BtnEq1M" || sparam == GUI_EQ_PREFIX + "BtnEq3M" ||
+           sparam == GUI_EQ_PREFIX + "BtnEq1Y")
      {
-      m_eq_show_hwm = !m_eq_show_hwm;
+      if(StringFind(sparam, "BtnEq1D") >= 0)      { m_eq_range_days = 1;   }
+      else if(StringFind(sparam, "BtnEq1W") >= 0) { m_eq_range_days = 7;   }
+      else if(StringFind(sparam, "BtnEq1M") >= 0) { m_eq_range_days = 30;  }
+      else if(StringFind(sparam, "BtnEq3M") >= 0) { m_eq_range_days = 90;  }
+      else                                        { m_eq_range_days = 365; }
+      m_eq_filter_mode = 2;
       ObjectSetInteger(0, sparam, OBJPROP_STATE, false);
       RenderEquityCurvePanel();
       ChartRedraw(0);
@@ -3219,7 +3227,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.60", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.61", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
@@ -3480,12 +3488,16 @@ void RenderEquityCurvePanel()
      }
    else
      {
-      CreateNeonHalo(GUI_EQ_PREFIX, ex, ey, ew, eh, CLR_NEON_GRN, CLR_NEON_GRN_MID, CLR_NEON_GRN_DIM);
-      CreateOrUpdateRect(GUI_EQ_PREFIX + "Bg", ex, ey, ew, eh, InpPanelBgColor, CLR_NEON_GRN_MID);
-      CreateOrUpdateRect(GUI_EQ_PREFIX + "AccentTop", ex, ey, ew, 3, CLR_LIME, CLR_LIME);
+      string hp[9] = {"HaloO_T","HaloO_B","HaloO_L","HaloO_R","HaloM_T","HaloM_B","HaloM_L","HaloM_R","HaloC_T"};
+      for(int hq = 0; hq < 9; hq++) ObjectDelete(0, GUI_EQ_PREFIX + hp[hq]);
+      ObjectDelete(0, GUI_EQ_PREFIX + "HaloC_B");
+      ObjectDelete(0, GUI_EQ_PREFIX + "HaloC_L");
+      ObjectDelete(0, GUI_EQ_PREFIX + "HaloC_R");
+      CreateOrUpdateRect(GUI_EQ_PREFIX + "Bg", ex, ey, ew, eh, InpPanelCardColor, CLR_BORDER);
+      CreateOrUpdateRect(GUI_EQ_PREFIX + "AccentTop", ex, ey, ew, 2, CLR_LIME, CLR_LIME);
 
       //--- Header & Interactive Filter Buttons (ALL / TODAY / HWM / -)
-      CreateOrUpdateText(GUI_EQ_PREFIX + "Title", "EQUITY CURVE (CLOSED TRADES)", ex + 12, ey + 10, CLR_WHITE, 9, true, "Segoe UI");
+      CreateOrUpdateText(GUI_EQ_PREFIX + "Title", "EQUITY CURVE", ex + 12, ey + 9, CLR_LIME, 9, true, "Segoe UI");
      }
 
    color all_bg   = (m_eq_filter_mode == 0) ? InpPanelHeaderColor : CLR_BTN_BG;
@@ -3500,9 +3512,23 @@ void RenderEquityCurvePanel()
    color hwm_fg   = m_eq_show_hwm ? CLR_WARNING : InpPanelMutedColor;
    color hwm_bd   = m_eq_show_hwm ? C'134,102,38' : CLR_BTN_BORDER;
 
-   CreateOrUpdateButtonEx(GUI_EQ_PREFIX + "BtnAll",   "ALL",   ex + ew - 178, ey + 8, 42, 18, all_bg, all_fg, all_bd, 7);
-   CreateOrUpdateButtonEx(GUI_EQ_PREFIX + "BtnToday", "TODAY", ex + ew - 132, ey + 8, 44, 18, tod_bg, tod_fg, tod_bd, 7);
-   CreateOrUpdateButtonEx(GUI_EQ_PREFIX + "BtnHWM",   "HWM",   ex + ew - 84,  ey + 8, 48, 18, hwm_bg, hwm_fg, hwm_bd, 7);
+   //--- BUILD 5.61 (concept C): six range pills
+   string eq_lbl[6]  = {"1D", "1W", "1M", "3M", "1Y", "ALL"};
+   int    eq_days[6] = {1, 7, 30, 90, 365, 0};
+   string eq_name[6] = {"BtnEq1D", "BtnEq1W", "BtnEq1M", "BtnEq3M", "BtnEq1Y", "BtnAll"};
+   int    px0 = ex + ew - 268;
+   for(int q = 0; q < 6; q++)
+     {
+      bool on = false;
+      if(q == 5) on = (m_eq_filter_mode == 0);
+      else if(m_eq_filter_mode == 2) on = (m_eq_range_days == eq_days[q]);
+      color pb = on ? CLR_CYAN : CLR_BTN_BG;
+      color pf = on ? InpPanelBgColor : InpPanelMutedColor;
+      color pd = on ? CLR_CYAN : CLR_BTN_BORDER;
+      CreateOrUpdateButtonEx(GUI_EQ_PREFIX + eq_name[q], eq_lbl[q], px0 + q * 42, ey + 8, 40, 18, pb, pf, pd, 7);
+     }
+   ObjectDelete(0, GUI_EQ_PREFIX + "BtnToday");
+   ObjectDelete(0, GUI_EQ_PREFIX + "BtnHWM");
    CreateOrUpdateButtonEx(GUI_EQ_PREFIX + "BtnEqMin", "-",     ex + ew - 30,  ey + 8, 22, 18, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 9);
 
    //--- Build filtered closed-trade slice (ALL or TODAY)
@@ -3524,6 +3550,22 @@ void RenderEquityCurvePanel()
          n++;
         }
       closed_in_slice = m_eq_closed_trades;
+     }
+   else if(m_eq_filter_mode == 2)
+     {
+      //--- BUILD 5.61: rolling window (1D / 1W / 1M / 3M / 1Y)
+      datetime from_t = TimeCurrent() - (datetime)m_eq_range_days * 86400;
+      for(int i = 0; i < m_eq_count; i++)
+        {
+         if(m_eq_points[i].time < from_t)
+            continue;
+         ArrayResize(s_eq,  n + 1);
+         ArrayResize(s_hwm, n + 1);
+         s_eq[n]  = m_eq_points[i].equity;
+         s_hwm[n] = m_eq_points[i].hwm;
+         n++;
+        }
+      closed_in_slice = (n > 1) ? n - 1 : 0;
      }
    else
      {
