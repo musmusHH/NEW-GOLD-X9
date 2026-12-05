@@ -58,4 +58,10 @@ def patch(path, emblem):
 if __name__ == "__main__":
     emblem = Image.open("build/emblem_44_hdr.png").convert("RGB")
     done = [t for t in TARGETS if patch("assets/bmp/" + t, emblem)]
+    # keep the PNG masters in step so the preview matches the chart
+    for t in TARGETS:
+        png = "assets/ui/" + t.replace(".bmp", ".png")
+        import os
+        if os.path.exists(png):
+            patch(png, emblem)
     print("branded:", done)
