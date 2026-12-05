@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.52"
+#property version   "5.53"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.52 concept C: KPI grid, round buttons, renamed engine, isolated Images folder"
+#property description "Z9 DZ-Trader PRO - BUILD 5.53 concept C: icon tiles, bigger KPI type, card glyphs, KPI grid, round buttons"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -616,7 +616,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.52 (concept C) Initialized.");
+   Print("Z9 DZ-Trader PRO v5.53 (concept C) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2790,18 +2790,18 @@ void RenderDashboard()
    if(!SkinOn())
      {
       CreateOrUpdateRect(GUI_PREFIX + "Kpi1Bg", kx1, cur_y, kpi_w, kpi_h, InpPanelCardColor, CLR_BORDER);
-      CreateOrUpdateText(GUI_PREFIX + "Kpi1Lbl", "BALANCE", kx1 + 9, cur_y + 4, InpPanelMutedColor, 7, true, "Segoe UI");
+      CreateOrUpdateText(GUI_PREFIX + "Kpi1Lbl", "BALANCE", kx1 + 9, cur_y + 4, InpPanelMutedColor, 8, true, "Segoe UI");
      }
-   CreateOrUpdateText(GUI_PREFIX + "Kpi1Val", StringFormat("$%.2f", balance), kx1 + 9, cur_y + 16, InpPanelTextColor, 10, true, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "Kpi1Val", StringFormat("$%.2f", balance), kx1 + 9, cur_y + 16, InpPanelTextColor, 13, true, "Consolas");
    CreateOrUpdateText(GUI_PREFIX + "Kpi1Sub", StringFormat("MGN %s | FREE %s", FormatCompactMoney(margin), FormatCompactMoney(free_margin)), kx1 + 9, cur_y + 33, InpPanelMutedColor, 7, false, "Consolas");
 
    // KPI 2: EQUITY
    if(!SkinOn())
      {
       CreateOrUpdateRect(GUI_PREFIX + "Kpi2Bg", kx2, cur_y, kpi_w, kpi_h, InpPanelCardColor, CLR_BORDER);
-      CreateOrUpdateText(GUI_PREFIX + "Kpi2Lbl", "EQUITY", kx2 + 9, cur_y + 4, InpPanelMutedColor, 7, true, "Segoe UI");
+      CreateOrUpdateText(GUI_PREFIX + "Kpi2Lbl", "EQUITY", kx2 + 9, cur_y + 4, InpPanelMutedColor, 8, true, "Segoe UI");
      }
-   CreateOrUpdateText(GUI_PREFIX + "Kpi2Val", StringFormat("$%.2f", equity), kx2 + 9, cur_y + 16, CLR_WHITE, 10, true, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "Kpi2Val", StringFormat("$%.2f", equity), kx2 + 9, cur_y + 16, CLR_WHITE, 13, true, "Consolas");
    CreateOrUpdateText(GUI_PREFIX + "Kpi2Sub", StringFormat("HWM PEAK $%.2f", ref_peak), kx2 + 9, cur_y + 33, InpPanelMutedColor, 7, false, "Consolas");
 
    // KPI 3: FLOATING P/L
@@ -2810,9 +2810,9 @@ void RenderDashboard()
    if(!SkinOn())
      {
       CreateOrUpdateRect(GUI_PREFIX + "Kpi3Bg", kx1, ky2, kpi_w, kpi_h, InpPanelCardColor, CLR_BORDER);
-      CreateOrUpdateText(GUI_PREFIX + "Kpi3Lbl", "FLOATING P/L", kx1 + 9, ky2 + 4, InpPanelMutedColor, 7, true, "Segoe UI");
+      CreateOrUpdateText(GUI_PREFIX + "Kpi3Lbl", "FLOATING P/L", kx1 + 9, ky2 + 4, InpPanelMutedColor, 8, true, "Segoe UI");
      }
-   CreateOrUpdateText(GUI_PREFIX + "Kpi3Val", StringFormat("%s$%.2f", (floating_profit >= 0.0 ? "+" : "-"), MathAbs(floating_profit)), kx1 + 9, ky2 + 16, flt_clr, 10, true, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "Kpi3Val", StringFormat("%s$%.2f", (floating_profit >= 0.0 ? "+" : "-"), MathAbs(floating_profit)), kx1 + 9, ky2 + 16, flt_clr, 13, true, "Consolas");
    CreateOrUpdateText(GUI_PREFIX + "Kpi3Sub", StringFormat("%+.2f%% | %d/%d POS", floating_pct, open_pos, InpMaxOpenPositions), kx1 + 9, ky2 + 33, InpPanelMutedColor, 7, false, "Consolas");
 
    // KPI 4: TODAY REALIZED
@@ -2820,9 +2820,9 @@ void RenderDashboard()
    if(!SkinOn())
      {
       CreateOrUpdateRect(GUI_PREFIX + "Kpi4Bg", kx2, ky2, kpi_w, kpi_h, InpPanelCardColor, CLR_BORDER);
-      CreateOrUpdateText(GUI_PREFIX + "Kpi4Lbl", "TODAY REALIZED", kx2 + 9, ky2 + 4, InpPanelMutedColor, 7, true, "Segoe UI");
+      CreateOrUpdateText(GUI_PREFIX + "Kpi4Lbl", "TODAY REALIZED", kx2 + 9, ky2 + 4, InpPanelMutedColor, 8, true, "Segoe UI");
      }
-   CreateOrUpdateText(GUI_PREFIX + "Kpi4Val", StringFormat("%s$%.2f", (today_realized >= 0.0 ? "+" : "-"), MathAbs(today_realized)), kx2 + 9, ky2 + 16, day_clr, 10, true, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "Kpi4Val", StringFormat("%s$%.2f", (today_realized >= 0.0 ? "+" : "-"), MathAbs(today_realized)), kx2 + 9, ky2 + 16, day_clr, 13, true, "Consolas");
    string day_sub = (today_total > 0) ? StringFormat("%dW / %dL (%.0f%%)", today_wins, today_losses, today_wr) : "NO CLOSED TRADES";
    CreateOrUpdateText(GUI_PREFIX + "Kpi4Sub", day_sub, kx2 + 9, ky2 + 33, InpPanelMutedColor, 7, false, "Consolas");
 
@@ -2940,7 +2940,11 @@ void RenderDashboard()
       else if(tf_name == "H1")  tf_key = "1h";
       else if(tf_name == "M15") tf_key = "15m";
 
-      CreateOrUpdateText(StringFormat("%sS%d_ID", GUI_PREFIX, i), StringFormat("STRATEGY %d", i + 1), cx + 6, cy + 4, InpPanelTextColor, 7, true, "Segoe UI");
+      //--- BUILD 5.53 (concept C): no header line inside the tile - the icon and
+      //--- the state word carry the identity, the index moves to the bottom corner
+      ObjectDelete(0, StringFormat("%sS%d_ID", GUI_PREFIX, i));
+      CreateOrUpdateText(StringFormat("%sS%d_IDX", GUI_PREFIX, i), StringFormat("S%d", i + 1),
+                         cx + cell_w - 8, cy + cell_h - 12, InpPanelMutedColor, 6, false, "Consolas");
 
       //--- BUILD 5.32: the chip (icon + label) is drawn on the 70 px tile AND on
       //--- the 50 px tile, only the bitmap size changes - the icon never becomes
@@ -2962,7 +2966,7 @@ void RenderDashboard()
       //--- state word + (pair tag | floating P/L)
       int state_y = big_fr ? 18 : 16;      // clear of the 15 px timeframe chip
       ObjectDelete(0, StringFormat("%sS%d_DOT", GUI_PREFIX, i));   // BUILD 5.50: the state icon is baked in the tile
-      CreateOrUpdateText(StringFormat("%sS%d_ST", GUI_PREFIX, i), st_label, cx + 21, cy + state_y - 2, st_color, 7, true, "Segoe UI");
+      CreateOrUpdateText(StringFormat("%sS%d_ST", GUI_PREFIX, i), st_label, cx + 22, cy + state_y - 2, st_color, 8, true, "Segoe UI");
 
       bool is_open = (st_label == "BUY" || st_label == "SELL" || st_label == "BE" || st_label == "TRAIL" || st_label == "SALV");
       string right_txt;
@@ -3177,7 +3181,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.52", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.53", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block

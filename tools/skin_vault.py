@@ -79,7 +79,7 @@ _orig_make_cell = U.make_cell
 def make_cell(key, top, bg0, bg1, border, w=118, h=50, r=11):
     c = _orig_make_cell(key, top, bg0, bg1, border, w, h, r)
     sy = 15 if h < 60 else 17                 # mirrors state_y in the EA
-    state_icon(c, key, top, 7, sy - 1, 11)
+    state_icon(c, key, top, 8, 3, 13)
     return c
 
 U.make_cell = make_cell

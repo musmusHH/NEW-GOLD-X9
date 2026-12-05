@@ -36,9 +36,9 @@ MONO_B = "DejaVuSansMono-Bold.ttf"
 CHART_BG  = (19, 23, 34)      # #131722
 SURF_TOP  = (14, 22, 38)      # panel gradient top
 SURF_BOT  = (9, 14, 25)       # panel gradient bottom
-CARD      = (17, 27, 44)      # #111B2C
-CARD_HI   = (24, 36, 57)
-BORDER    = (33, 51, 78)
+CARD      = (26, 35, 54)      # #1A2336
+CARD_HI   = (33, 44, 66)
+BORDER    = (48, 68, 102)
 BORDER_HI = (61, 96, 145)
 TXT       = (232, 240, 252)
 MUTED     = (140, 155, 180)
@@ -220,14 +220,14 @@ def panel_shell(W, H, accent=CYAN, r=18):
     rrect(canvas, (3, 3, W - 3, H - 3), r - 2, (12, 19, 33), (9, 14, 25), border=(28, 44, 68), bw=1, gloss=False)
     return canvas
 
-def kpi_card(canvas, x, y, w, h, color, label, r=12):
+def kpi_card(canvas, x, y, w, h, color, label, r=12, shape="donut"):
     rrect(canvas, (x, y, x + w, y + h), r, CARD_HI, CARD, border=BORDER)
     d = ImageDraw.Draw(canvas, "RGBA")
-    # icon ring on the RIGHT so the left column stays free for the live value
-    cx, cy = x + w - 22, y + 15
-    d.ellipse([cx - 8, cy - 8, cx + 8, cy + 8], outline=color + (200,), width=2)
-    d.ellipse([cx - 3, cy - 3, cx + 3, cy + 3], fill=color + (110,))
-    dtext(d, (x + 9, y + 4), label, F(SANS_B, 9), MUTED, tracking=0.9)
+    # glyph chip on the RIGHT so the left column stays free for the live value
+    cx, cy = x + w - 20, y + 16
+    d.ellipse([cx - 10, cy - 10, cx + 10, cy + 10], fill=(16, 22, 36, 255), outline=color + (170,), width=1)
+    icon(canvas, (cx - 6, cy - 6), 12, color, shape)
+    dtext(d, (x + 9, y + 6), label, F(SANS_B, 9), MUTED, tracking=0.9)
     d.rectangle([x + w - 3, y + 8, x + w - 2, y + h - 9], fill=color + (150,))
     d.line([(x + 9, y + h - 8), (x + w - 10, y + h - 8)], fill=color + (40,))
 
@@ -271,10 +271,10 @@ def make_hud(halted=False, big=False):
     d.line([(268, 9), (268, 31)], fill=(56, 189, 248, 90))
 
     # KPI 2x2 (EA geometry: 10,36 / 205,36 / 10,90 / 205,90 - 187x48)
-    kpi_card(c, 10, 36, 187, 48, GREEN,  "BALANCE")
-    kpi_card(c, 205, 36, 187, 48, BLUE,  "EQUITY")
-    kpi_card(c, 10, 90, 187, 48, VIOLET, "FLOATING P/L")
-    kpi_card(c, 205, 90, 187, 48, AMBER, "TODAY REALIZED")
+    kpi_card(c, 10, 36, 187, 48, GREEN,  "BALANCE", shape="donut")
+    kpi_card(c, 205, 36, 187, 48, BLUE,  "EQUITY", shape="curve")
+    kpi_card(c, 10, 90, 187, 48, VIOLET, "FLOATING P/L", shape="bars")
+    kpi_card(c, 205, 90, 187, 48, AMBER, "TODAY REALIZED", shape="clock")
 
     # telemetry strip (10,144 382x22)
     rrect(c, (10, 144, 392, 166), 10, (20, 30, 48), (16, 24, 40), border=BORDER)

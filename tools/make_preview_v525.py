@@ -173,7 +173,7 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
             d.text((384 - vw, ry), val, font=M.F(M.MONO_B, 8), fill=M.TXT)
             d.line([(18, ry + 17), (384, ry + 17)], fill=(24, 34, 52))
             ry += pitch_e
-    d.text((20, hud_h - 22), "Z9 DZ-Trader PRO  |  BUILD 5.52", font=M.F(M.MONO, 7), fill=(96, 110, 132))
+    d.text((20, hud_h - 22), "Z9 DZ-Trader PRO  |  BUILD 5.53", font=M.F(M.MONO, 7), fill=(96, 110, 132))
 
     # PA subtitle + totals + footnote
     if not pa_narrow:
@@ -252,7 +252,7 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
            font=M.F(M.SANS_B, 7), fill=(146, 160, 182))
 
     # ---- KPI values / telemetry / risk meters (runtime MQL4 text)
-    fc = M.F(M.MONO_B, 10); fs = M.F(M.MONO, 8)
+    fc = M.F(M.MONO_B, 13); fs = M.F(M.MONO, 8)
     for (vx, vy), v in (((19, 53), "$2,148.83"), ((214, 53), "$2,152.40"),
                         ((19, 107), "+$3.57"), ((214, 107), "+$29.96")):
         d.text((vx, vy), v, font=fc, fill=M.TXT)
@@ -298,15 +298,15 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
         cx = 18 + (i % 3) * 124
         cy = 282 + (i // 3) * (cell_h + 6)
         canvas.paste(img(("cell70_%s.png" if big else "cell_%s.png") % key), (cx, cy))
-        d.text((cx + 6, cy + 3), "STRATEGY %d" % (i + 1), font=f_t1, fill=M.TXT)
+        tw_idx = d.textlength("S%d" % (i + 1), font=f_t5)
+        d.text((cx + 112 - tw_idx, cy + cell_h - 12), "S%d" % (i + 1), font=f_t5, fill=M.MUTED)
         if M.os.path.exists(M.os.path.join(M.OUT, "tf_%s.png" % tf)):
             if big:
                 canvas.paste(img("tf_%s.png" % tf), (cx + 118 - 43, cy + 1))
             else:
                 canvas.paste(img("tfc_%s.png" % tf), (cx + 118 - 38, cy + 2))
         sy = 18 if big else 16
-        d.rectangle([cx + 7, cy + sy + 1, cx + 10, cy + sy + 4], fill=tcol[key])
-        d.text((cx + 13, cy + sy - 2), lab, font=f_t1, fill=tcol[key])
+        d.text((cx + 22, cy + sy - 3), lab, font=M.F(M.SANS_B, 8), fill=tcol[key])
         if val:
             vc = M.GREEN if val.startswith("+") else (M.RED if val.startswith("-") else tcol[key])
             tw = d.textlength(val, font=f_t2)
