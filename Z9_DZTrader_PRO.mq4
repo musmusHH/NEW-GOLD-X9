@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.59"
+#property version   "5.60"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.59: strip rebuilt - two clean rows, 40 px buttons with labels that never clip"
+#property description "Z9 DZ-Trader PRO - BUILD 5.60: HUD rebuilt - 3 stacked cards (ACCOUNT/EQUITY/FLOATING), no telemetry strip"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -580,7 +580,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v5.59  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v5.60  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -630,7 +630,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.59 Initialized.");
+   Print("Z9 DZ-Trader PRO v5.60 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2870,67 +2870,48 @@ void RenderDashboard()
    int    today_total = today_wins + today_losses;
    double today_wr    = (today_total > 0) ? (100.0 * (double)today_wins / (double)today_total) : 0.0;
 
-   //--- 2x2 KPI Metric Cards
-   int cur_y = y + 36;
-   int kpi_w = (width - 28) / 2;
-   int kpi_h = 44;
-   int kpi_gap_x = 8;
-   int kpi_gap_y = 4;
-   int kx1 = x + 10;
-   int kx2 = kx1 + kpi_w + kpi_gap_x;
+   //--- BUILD 5.60 (concept C): three stacked cards instead of a 2x2 grid
+   int cur_y   = y + 36;
+   int card_x  = x + 10;
+   int card_w  = width - 20;
+   int tx      = card_x + 34;        // leaves room for the bitmap glyph chip
 
-   // KPI 1: BALANCE
    if(!SkinOn())
      {
-      CreateOrUpdateRect(GUI_PREFIX + "Kpi1Bg", kx1, cur_y, kpi_w, kpi_h, InpPanelCardColor, CLR_BORDER);
-      CreateOrUpdateText(GUI_PREFIX + "Kpi1Lbl", "BALANCE", kx1 + 9, cur_y + 4, InpPanelMutedColor, 8, true, "Segoe UI");
+      CreateOrUpdateRect(GUI_PREFIX + "Kpi1Bg", card_x, cur_y + 2,   card_w, 54, InpPanelCardColor, CLR_BORDER);
+      CreateOrUpdateRect(GUI_PREFIX + "Kpi2Bg", card_x, cur_y + 62,  card_w, 58, InpPanelCardColor, CLR_BORDER);
+      CreateOrUpdateRect(GUI_PREFIX + "Kpi3Bg", card_x, cur_y + 126, card_w, 50, InpPanelCardColor, CLR_BORDER);
+      CreateOrUpdateRect(GUI_PREFIX + "Kpi4Bg", 0, 0, 1, 1, InpPanelBgColor, InpPanelBgColor);
      }
-   CreateOrUpdateText(GUI_PREFIX + "Kpi1Val", StringFormat("$%.2f", balance), kx1 + 9, cur_y + 16, InpPanelTextColor, 13, true, "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "Kpi1Sub", StringFormat("MGN %s | FREE %s", FormatCompactMoney(margin), FormatCompactMoney(free_margin)), kx1 + 9, cur_y + 33, InpPanelMutedColor, 7, false, "Consolas");
 
-   // KPI 2: EQUITY
-   if(!SkinOn())
-     {
-      CreateOrUpdateRect(GUI_PREFIX + "Kpi2Bg", kx2, cur_y, kpi_w, kpi_h, InpPanelCardColor, CLR_BORDER);
-      CreateOrUpdateText(GUI_PREFIX + "Kpi2Lbl", "EQUITY", kx2 + 9, cur_y + 4, InpPanelMutedColor, 8, true, "Segoe UI");
-     }
-   CreateOrUpdateText(GUI_PREFIX + "Kpi2Val", StringFormat("$%.2f", equity), kx2 + 9, cur_y + 16, CLR_WHITE, 13, true, "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "Kpi2Sub", StringFormat("HWM PEAK $%.2f", ref_peak), kx2 + 9, cur_y + 33, InpPanelMutedColor, 7, false, "Consolas");
+   // ACCOUNT
+   CreateOrUpdateText(GUI_PREFIX + "Kpi1Lbl", "ACCOUNT", tx, cur_y + 8, InpPanelMutedColor, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PREFIX + "Kpi1Val", IntegerToString(AccountNumber()), tx, cur_y + 20, InpPanelTextColor, 12, true, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "Kpi1Sub", "LIVE - USD", tx, cur_y + 38, InpPanelMutedColor, 7, false, "Consolas");
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "Kpi1Bal", StringFormat("BAL $%.2f", balance), card_x + card_w - 12, cur_y + 22, InpPanelTextColor, 9, true, "Consolas", ANCHOR_RIGHT_UPPER);
 
-   // KPI 3: FLOATING P/L
-   int ky2 = cur_y + kpi_h + kpi_gap_y;
+   // EQUITY
+   CreateOrUpdateText(GUI_PREFIX + "Kpi2Lbl", "EQUITY", tx, cur_y + 68, InpPanelMutedColor, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PREFIX + "Kpi2Val", StringFormat("$%.2f", equity), tx, cur_y + 80, CLR_WHITE, 17, true, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "Kpi2Sub", StringFormat("MGN %s | FREE %s", FormatCompactMoney(margin), FormatCompactMoney(free_margin)), tx, cur_y + 104, InpPanelMutedColor, 7, false, "Consolas");
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "Kpi2Peak", StringFormat("HWM $%.2f", ref_peak), card_x + card_w - 12, cur_y + 86, InpPanelMutedColor, 8, false, "Consolas", ANCHOR_RIGHT_UPPER);
+
+   // FLOATING P/L
    color flt_clr = (floating_profit > 0.001) ? CLR_POSITIVE : (floating_profit < -0.001 ? CLR_NEGATIVE : InpPanelTextColor);
-   if(!SkinOn())
-     {
-      CreateOrUpdateRect(GUI_PREFIX + "Kpi3Bg", kx1, ky2, kpi_w, kpi_h, InpPanelCardColor, CLR_BORDER);
-      CreateOrUpdateText(GUI_PREFIX + "Kpi3Lbl", "FLOATING P/L", kx1 + 9, ky2 + 4, InpPanelMutedColor, 8, true, "Segoe UI");
-     }
-   CreateOrUpdateText(GUI_PREFIX + "Kpi3Val", StringFormat("%s$%.2f", (floating_profit >= 0.0 ? "+" : "-"), MathAbs(floating_profit)), kx1 + 9, ky2 + 16, flt_clr, 13, true, "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "Kpi3Sub", StringFormat("%+.2f%% | %d/%d POS", floating_pct, open_pos, InpMaxOpenPositions), kx1 + 9, ky2 + 33, InpPanelMutedColor, 7, false, "Consolas");
-
-   // KPI 4: TODAY REALIZED
    color day_clr = (today_realized > 0.001) ? CLR_POSITIVE : (today_realized < -0.001 ? CLR_NEGATIVE : InpPanelTextColor);
-   if(!SkinOn())
-     {
-      CreateOrUpdateRect(GUI_PREFIX + "Kpi4Bg", kx2, ky2, kpi_w, kpi_h, InpPanelCardColor, CLR_BORDER);
-      CreateOrUpdateText(GUI_PREFIX + "Kpi4Lbl", "TODAY REALIZED", kx2 + 9, ky2 + 4, InpPanelMutedColor, 8, true, "Segoe UI");
-     }
-   CreateOrUpdateText(GUI_PREFIX + "Kpi4Val", StringFormat("%s$%.2f", (today_realized >= 0.0 ? "+" : "-"), MathAbs(today_realized)), kx2 + 9, ky2 + 16, day_clr, 13, true, "Consolas");
-   string day_sub = (today_total > 0) ? StringFormat("%dW / %dL (%.0f%%)", today_wins, today_losses, today_wr) : "NO CLOSED TRADES";
-   CreateOrUpdateText(GUI_PREFIX + "Kpi4Sub", day_sub, kx2 + 9, ky2 + 33, InpPanelMutedColor, 7, false, "Consolas");
-
-   //--- Telemetry Strip
-   cur_y += 98;
-   double spread_points = (Point > 0.0) ? ((Ask - Bid) / Point) : 0.0;
-   color  spread_clr    = (spread_points <= InpMaxSpreadPoints) ? InpPanelMutedColor : CLR_NEGATIVE;
-   int tele_dx = SkinOn() ? 12 : 0;
-   if(!SkinOn())
-      CreateOrUpdateRect(GUI_PREFIX + "TeleBar", x + 10, cur_y, width - 20, 22, CLR_CARD2, CLR_BORDER);
-   CreateOrUpdateText(GUI_PREFIX + "TeleSpr", StringFormat("SPREAD %.0f/%.0f", spread_points, InpMaxSpreadPoints), x + 18 + tele_dx, cur_y + 5, spread_clr, 7, (spread_points > InpMaxSpreadPoints), "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "TeleCfg", StringFormat("|  OCO:%s  |  CD:%dm  |  EXP:%.0fh", (InpCancelOppositePend ? "ON" : "OFF"), InpCooldownMinutes, InpPendingExpiryHours), x + 122 + tele_dx, cur_y + 5, InpPanelMutedColor, 7, false, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "Kpi3Lbl", "FLOATING P/L", tx, cur_y + 132, InpPanelMutedColor, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PREFIX + "Kpi3Val", StringFormat("%s$%.2f", (floating_profit >= 0.0 ? "+" : "-"), MathAbs(floating_profit)), tx, cur_y + 144, flt_clr, 15, true, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "Kpi3Sub", StringFormat("%+.2f%% | %d/%d POS", floating_pct, open_pos, InpMaxOpenPositions), tx, cur_y + 164, InpPanelMutedColor, 7, false, "Consolas");
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "Kpi4Val", StringFormat("TODAY %s$%.2f", (today_realized >= 0.0 ? "+" : "-"), MathAbs(today_realized)), card_x + card_w - 12, cur_y + 146, day_clr, 9, true, "Consolas", ANCHOR_RIGHT_UPPER);
+   ObjectDelete(0, GUI_PREFIX + "Kpi4Lbl");
+   ObjectDelete(0, GUI_PREFIX + "Kpi4Sub");
+   ObjectDelete(0, GUI_PREFIX + "TeleBar");
+   ObjectDelete(0, GUI_PREFIX + "TeleSpr");
+   ObjectDelete(0, GUI_PREFIX + "TeleCfg");
+   ObjectDelete(0, GUI_PREFIX + "TeleTxt");
 
    //--- Risk Limits (Drawdown Meters)
-   cur_y += 26;
+   cur_y += 182;
    double daily_dd  = (m_initial_daily_equity > 0.0) ? MathMax(0.0, ((m_initial_daily_equity - equity) / m_initial_daily_equity) * 100.0) : 0.0;
    double total_dd  = (ref_peak > 0.0) ? MathMax(0.0, ((ref_peak - equity) / ref_peak) * 100.0) : 0.0;
    double daily_rem = MathMax(0.0, m_initial_daily_equity * (InpMaxDailyDDPercent - daily_dd) / 100.0);
@@ -2965,7 +2946,7 @@ void RenderDashboard()
      }
 
    int grid_x = x + 18;
-   int grid_y = cur_y + 21;
+   int grid_y = cur_y + 20;
    int gap    = 6;
    int cell_w = (width - 36 - 2 * gap) / 3;
    int cell_h = big_fr ? 110 : 96;  // BUILD 5.56: the action pad moved out, the tiles take the space
@@ -3131,7 +3112,7 @@ void RenderDashboard()
      }
 
    //--- BUILD 5.56: the ORDER EXECUTION pad moved to the top-centre strip
-   cur_y += (big_fr ? 363 : 321);   // BUILD 5.56: 110/96 px tiles, no button block
+   cur_y += (big_fr ? 386 : 320);   // BUILD 5.60: 300 px of tiles + title band
    //--- Footer telemetry
    string halt_info = halted ? (m_total_halted ? "HWM DD HALT ACTIVE" : "DAILY DD HALT ACTIVE") : "RISK GUARD ARMED";
    string lot_txt = StringFormat("LOT %.2f", CurrentCompoundLot());
@@ -3238,7 +3219,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.59", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.60", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block

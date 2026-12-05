@@ -253,14 +253,18 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
 
     # ---- KPI values / telemetry / risk meters (runtime MQL4 text)
     fc = M.F(M.MONO_B, 13); fs = M.F(M.MONO, 8)
-    for (vx, vy), v in (((19, 53), "$2,148.83"), ((214, 53), "$2,152.40"),
-                        ((19, 107), "+$3.57"), ((214, 107), "+$29.96")):
-        d.text((vx, vy), v, font=fc, fill=M.TXT)
-    d.text((19, 70), "MGN $0.00 | FREE $2,152.40", font=fs, fill=M.MUTED)
-    d.text((214, 70), "HWM PEAK $2,151.02", font=fs, fill=M.MUTED)
-    d.text((19, 124), "+0.17% | 2/3 POS", font=fs, fill=M.MUTED)
-    d.text((214, 124), "14W / 5L (74%)", font=fs, fill=M.MUTED)
-    d.text((30, 148), "SPREAD 22/30", font=fs, fill=M.MUTED)
+    d.text((44, 52), "ACCOUNT", font=M.F(M.SANS_B, 7), fill=M.MUTED)
+    d.text((44, 62), "12345678", font=M.F(M.MONO_B, 12), fill=M.TXT)
+    d.text((44, 80), "LIVE - USD", font=M.F(M.MONO, 7), fill=M.MUTED)
+    d.text((386, 66), "BAL $2,148.83", font=M.F(M.MONO_B, 9), fill=M.TXT, anchor="ra")
+    d.text((44, 112), "EQUITY", font=M.F(M.SANS_B, 7), fill=M.MUTED)
+    d.text((44, 122), "$2,152.40", font=M.F(M.MONO_B, 17), fill=M.WHITE)
+    d.text((44, 150), "MGN $0.00 | FREE $2,152.40", font=M.F(M.MONO, 7), fill=M.MUTED)
+    d.text((386, 126), "HWM $2,151.02", font=M.F(M.MONO, 8), fill=M.MUTED, anchor="ra")
+    d.text((44, 176), "FLOATING P/L", font=M.F(M.SANS_B, 7), fill=M.MUTED)
+    d.text((44, 186), "+$3.57", font=M.F(M.MONO_B, 15), fill=M.GREEN)
+    d.text((44, 208), "+0.17% | 2/3 POS", font=M.F(M.MONO, 7), fill=M.MUTED)
+    d.text((386, 192), "TODAY +$29.96", font=M.F(M.MONO_B, 9), fill=M.GREEN, anchor="ra")
     d.text((134, 148), "|  OCO:ON  |  CD:5m  |  EXP:4h", font=fs, fill=M.MUTED)
     for i, (lab, rem, fcol, frac) in enumerate((("DAILY DD   1.24% / 10.00%", "$188.40", "green", 0.124),
                                                 ("HWM DD     3.10% / 50.00%", "$1,940.20", "blue", 0.062))):
@@ -296,7 +300,7 @@ def main(w=1600, h=900, name="v526_1600x900.png", cw_used=None):
     f_t5 = M.F(M.MONO, 5)
     for i, (key, lab, val, tf, orders) in enumerate(tiles):
         cx = 18 + (i % 3) * 124
-        cy = 263 + (i // 3) * (cell_h + 6)
+        cy = 276 + (i // 3) * (cell_h + 6)
         canvas.paste(img(("cell110_%s.png" if big else "cell96_%s.png") % key), (cx, cy))
         tw_idx = d.textlength("S%d" % (i + 1), font=f_t5)
         d.text((cx + 112 - tw_idx, cy + cell_h - 12), "S%d" % (i + 1), font=f_t5, fill=M.MUTED)

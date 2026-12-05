@@ -220,6 +220,16 @@ def panel_shell(W, H, accent=CYAN, r=18):
     rrect(canvas, (3, 3, W - 3, H - 3), r - 2, (12, 19, 33), (9, 14, 25), border=(28, 44, 68), bw=1, gloss=False)
     return canvas
 
+def kpi_stack(canvas, x, y, w, h, color, shape):
+    """concept C stacked card: raised plaque + glyph chip on the left edge"""
+    rrect(canvas, (x, y, x + w, y + h), 12, CARD_HI, CARD, border=BORDER)
+    d = ImageDraw.Draw(canvas, "RGBA")
+    cx, cy = x + 20, y + h // 2
+    d.ellipse([cx - 11, cy - 11, cx + 11, cy + 11], fill=(16, 22, 36, 255), outline=color + (170,), width=1)
+    icon(canvas, (cx - 6, cy - 6), 12, color, shape)
+    d.line([(x + 36, y + 6), (x + w - 10, y + 6)], fill=color + (36,))
+
+
 def kpi_card(canvas, x, y, w, h, color, label, r=12, shape="donut"):
     rrect(canvas, (x, y, x + w, y + h), r, CARD_HI, CARD, border=BORDER)
     d = ImageDraw.Draw(canvas, "RGBA")
@@ -270,29 +280,24 @@ def make_hud(halted=False, big=False):
     icon(c, (250, 11), 15, (125, 231, 255), "clock")
     d.line([(268, 9), (268, 31)], fill=(56, 189, 248, 90))
 
-    # KPI 2x2 (EA geometry: 10,36 / 205,36 / 10,90 / 205,90 - 187x48)
-    kpi_card(c, 10, 44, 187, 44, GREEN,  "BALANCE", shape="donut")
-    kpi_card(c, 205, 44, 187, 44, BLUE,  "EQUITY", shape="curve")
-    kpi_card(c, 10, 92, 187, 44, VIOLET, "FLOATING P/L", shape="bars")
-    kpi_card(c, 205, 92, 187, 44, AMBER, "TODAY REALIZED", shape="clock")
-
-    # telemetry strip (10,144 382x22)
-    rrect(c, (10, 142, 392, 162), 10, (20, 30, 48), (16, 24, 40), border=BORDER)
-    d = ImageDraw.Draw(c, "RGBA")
-    d.ellipse([18, 148, 26, 156], fill=GREEN + (255,))
+    # BUILD 5.60 (concept C): three stacked cards, glyph chip on the left,
+    # the EA prints ACCOUNT / EQUITY / FLOATING text inside them
+    kpi_stack(c, 10, 46, 382, 54, GREEN, "donut")
+    kpi_stack(c, 10, 106, 382, 58, BLUE, "curve")
+    kpi_stack(c, 10, 170, 382, 50, VIOLET, "bars")
 
     # risk card (10,173 382x78)
-    card(c, 10, 168, 382, 66)
-    title_with_icon(c, 18, 173, "RISK LIMITS", (96, 165, 250), "shield", 13)
+    card(c, 10, 226, 382, 64)
+    title_with_icon(c, 18, 231, "RISK LIMITS", (96, 165, 250), "shield", 13)
 
     # strategy card (10,258 382x198 / 382x258)
-    card(c, 10, 238, 382, 305 + dy)
-    title_with_icon(c, 18, 241, "STRATEGY MATRIX", (34, 211, 238), "grid", 13)
+    card(c, 10, 256, 382, 300 + dy)
+    title_with_icon(c, 18, 261, "STRATEGY MATRIX", (34, 211, 238), "grid", 13)
 
     # action card (10,463 382x126)
 
     # footer hairline
-    hairlines(c, 18, W - 18, 578 + dy, (30, 46, 72))
+    hairlines(c, 18, W - 18, 604 + dy, (30, 46, 72))
 
     if big:
         name = "hud_halt_big.png" if halted else "hud_big.png"
