@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.65"
+#property version   "5.66"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.65: wipe the skin body artwork so the vector cards are the only ones drawn"
+#property description "Z9 DZ-Trader PRO - BUILD 5.66: bitmap glyphs inside the HUD cards and beside the equity title"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -581,7 +581,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v5.65  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v5.66  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -631,7 +631,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.65 Initialized.");
+   Print("Z9 DZ-Trader PRO v5.66 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2899,6 +2899,20 @@ void RenderDashboard()
       ObjectDelete(0, GUI_PREFIX + "Kpi4Bg");
      }
 
+   //--- BUILD 5.66: glyph chip inside each card (bitmap icons)
+   if(SkinOn())
+     {
+      SkinImage(GUI_PREFIX + "IcoAcc",   card_x + 8, cur_y + 18,  20, 20, SkinPath("ico_acc.bmp"));
+      SkinImage(GUI_PREFIX + "IcoEq",    card_x + 8, cur_y + 80,  20, 20, SkinPath("ico_eq.bmp"));
+      SkinImage(GUI_PREFIX + "IcoFloat", card_x + 8, cur_y + 142, 20, 20, SkinPath("ico_float.bmp"));
+     }
+   else
+     {
+      ObjectDelete(0, GUI_PREFIX + "IcoAcc");
+      ObjectDelete(0, GUI_PREFIX + "IcoEq");
+      ObjectDelete(0, GUI_PREFIX + "IcoFloat");
+     }
+
    // ACCOUNT
    CreateOrUpdateText(GUI_PREFIX + "Kpi1Lbl", "ACCOUNT", tx, cur_y + 8, InpPanelMutedColor, 7, true, "Segoe UI");
    CreateOrUpdateText(GUI_PREFIX + "Kpi1Val", IntegerToString(AccountNumber()), tx, cur_y + 20, InpPanelTextColor, 12, true, "Consolas");
@@ -3226,7 +3240,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.65", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.66", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
@@ -3496,7 +3510,11 @@ void RenderEquityCurvePanel()
       CreateOrUpdateRect(GUI_EQ_PREFIX + "AccentTop", ex, ey, ew, 2, CLR_LIME, CLR_LIME);
 
       //--- Header & Interactive Filter Buttons (ALL / TODAY / HWM / -)
-      CreateOrUpdateText(GUI_EQ_PREFIX + "Title", "EQUITY CURVE", ex + 12, ey + 9, CLR_LIME, 9, true, "Segoe UI");
+      if(SkinOn())
+         SkinImage(GUI_EQ_PREFIX + "IcoTitle", ex + 11, ey + 8, 14, 14, SkinPath("ico_curve.bmp"));
+      else
+         ObjectDelete(0, GUI_EQ_PREFIX + "IcoTitle");
+      CreateOrUpdateText(GUI_EQ_PREFIX + "Title", "EQUITY CURVE", ex + 30, ey + 9, CLR_LIME, 9, true, "Segoe UI");
      }
 
    color all_bg   = (m_eq_filter_mode == 0) ? InpPanelHeaderColor : CLR_BTN_BG;
