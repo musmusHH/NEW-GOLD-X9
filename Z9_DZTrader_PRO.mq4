@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.68"
+#property version   "6.01"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.68: real-data mini candlestick chart in the free middle area (pixel space)"
+#property description "Z9 DZ-Trader PRO - BUILD 6.01: V6 vivid theme palette + 18 new BMP assets (no neon)"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -357,6 +357,26 @@ string            m_skin_dir             = "";   // BUILD 5.55: normalised Image
 #define CLR_CYAN          C'0,229,255'    // #00E5FF Electric Neon Cyan
 #define CLR_ORANGE        C'255,168,0'    // #FFA800 Salvage Neon Amber
 #define CLR_MUTED         C'145,158,180'  // #919EB4 Muted Slate
+//+------------------------------------------------------------------+
+//| BUILD 6.01 — V6 "vivid" theme (no neon, saturated palette)       |
+//+------------------------------------------------------------------+
+#define V6_PAGE           C'6,10,18'
+#define V6_CARD           C'16,31,54'
+#define V6_CARD2          C'12,24,44'
+#define V6_TILE           C'19,36,62'
+#define V6_EDGE           C'58,96,140'
+#define V6_EDGE_S         C'40,68,100'
+#define V6_GOLD           C'255,199,51'
+#define V6_GOLD_D         C'214,160,30'
+#define V6_CYAN           C'34,236,214'
+#define V6_PURPLE         C'166,107,255'
+#define V6_GREEN          C'32,224,106'
+#define V6_RED            C'255,76,76'
+#define V6_TXT            C'240,246,255'
+#define V6_MUT            C'162,182,212'
+
+extern bool             InpThemeV6            = true;   // BUILD 6.01: use the V6 vivid theme
+
 #define CLR_WHITE         C'255,255,255'  // #FFFFFF Pure White
 #define CLR_CARD2         C'34,41,60'     // #22293C Raised Sub-Card Surface
 #define CLR_ROW_ALT       C'24,30,45'     // #181E2D Table Alternate Row
@@ -585,7 +605,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v5.68  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v6.01  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -635,7 +655,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.68 Initialized.");
+   Print("Z9 DZ-Trader PRO v6.01 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -3271,7 +3291,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.68", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.01", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
