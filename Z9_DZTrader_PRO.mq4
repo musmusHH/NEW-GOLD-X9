@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "6.09"
+#property version   "6.10"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
 #property description "Z9 DZ-Trader PRO - BUILD 6.03: V6 vector-only rendering, analyser rows refit, equity fills row 2 — analyser row 1 right, equity row 2 left, matrix row 2 right, strip retired"
@@ -617,7 +617,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v6.09  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v6.10  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -667,7 +667,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v6.09 Initialized.");
+   Print("Z9 DZ-Trader PRO v6.10 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2812,51 +2812,56 @@ void LayoutRecalc()
    m_lay_pa_rows  = rows;
    m_lay_pa_pitch = (double)rows_area / (double)rows;
 
-   //=== BUILD 6.02: V6 two-row grid =========================================
+   //=== BUILD 6.10: V6 two-row grid, recomputed from the chart on every pass ==
    if(InpThemeV6)
      {
       int M6  = 10;
       int G6  = 12;
-      int r1h = (int)MathMax(240.0, (m_lay_bot - 3 * M6) * 0.47);
-      int r1b = M6 + r1h;
-      int r2t = r1b + G6;
       int lw6 = 402;
-      // row 1 right: the analyser
+      int pw6 = m_lay_cw - InpPaRightInset;                 // usable width
+      int r1h = (int)MathMax(250.0, (m_lay_bot - 3 * M6) * 0.47);
+      int r1b = InpPanelY + r1h;
+      int r2t = r1b + G6;
+
+      // row 1 left: HUD
+      m_lay_hud_h = r1h;
+
+      // row 1 right: analyser
       m_lay_pa_x = InpPanelX + lw6 + G6;
-      m_lay_pa_w = m_lay_cw - InpPaRightInset - m_lay_pa_x;
-      if(m_lay_pa_w < 420) m_lay_pa_w = 420;
+      m_lay_pa_w = pw6 - m_lay_pa_x;
+      if(m_lay_pa_w < 380) m_lay_pa_w = 380;
       m_lay_pa_y = InpPaPanelY;
       m_lay_pa_h = r1b - InpPaPanelY;
-      // row 2 left: the equity card
-      m_lay_eq_x = InpPanelX + M6;
-      m_lay_eq_y = r2t;
-      m_lay_eq_w = 610;
-      int maxeqw = m_lay_cw - InpPaRightInset - m_lay_eq_x - 440;
-      if(m_lay_eq_w > maxeqw) m_lay_eq_w = maxeqw;
-      if(m_lay_eq_w < 380) m_lay_eq_w = 380;
-      // row 2 right: the strategy matrix
-      m_v6_mx_x = m_lay_eq_x + m_lay_eq_w + G6;
-      m_v6_mx_y = r2t;
-      m_v6_mx_w = m_lay_cw - InpPaRightInset - m_v6_mx_x;
-      if(m_v6_mx_w < 300) m_v6_mx_w = 300;
-      m_v6_mx_h = m_lay_bot - r2t;
-      // the HUD keeps only row 1, and the top strip is retired
-      m_lay_hud_h  = r1h;
-      // the retired strip is re-hosted as the ORDER CONTROL block at the
-      // bottom of the left panel, same 11 handlers, same two rows
-      m_lay_top_x  = InpPanelX + 10;
-      m_lay_top_y  = InpPanelY + r1h - 62;
-      m_lay_top_w  = lw6 - 20;
-      m_lay_top_h  = 62;
-      pa_h         = m_lay_pa_h;
-      int ra6      = m_lay_pa_h - PA_HEAD_H - PA_FOOT_H;
-      int rows6    = ra6 / 26;
+      int ra6 = m_lay_pa_h - PA_HEAD_H - PA_FOOT_H;
+      int rows6 = ra6 / 26;
       if(rows6 < 3)  rows6 = 3;
       if(rows6 > 12) rows6 = 12;
       m_lay_pa_rows  = rows6;
       m_lay_pa_pitch = (double)ra6 / (double)rows6;
-      m_lay_eq_w   = m_lay_eq_w;
+
+      // row 2 left: equity — 45 % of what is left after the matrix minimum
+      int freew = pw6 - (InpPanelX + M6) - G6;
+      m_lay_eq_w = (int)(freew * 0.45);
+      if(m_lay_eq_w < 430) m_lay_eq_w = 430;
+      if(m_lay_eq_w > freew - 320) m_lay_eq_w = freew - 320;
+      m_lay_eq_x = InpPanelX + M6;
+      m_lay_eq_y = r2t;
+
+      // row 2 right: strategy matrix
+      m_v6_mx_x = m_lay_eq_x + m_lay_eq_w + G6;
+      m_v6_mx_y = r2t;
+      m_v6_mx_w = pw6 - m_v6_mx_x;
+      if(m_v6_mx_w < 300) m_v6_mx_w = 300;
+      m_v6_mx_h = m_lay_bot - r2t;
+
+      // ORDER CONTROL band: flush with the bottom of the HUD panel
+      m_lay_top_x = InpPanelX + M6;
+      m_lay_top_y = InpPanelY + r1h - 62;
+      m_lay_top_w = lw6 - 20;
+      m_lay_top_h = 62;
+      pa_h = m_lay_pa_h;
      }
+  }
   }
 
 //--- recompute the layout whenever the chart area really changed
@@ -3419,7 +3424,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.09", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.10", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
