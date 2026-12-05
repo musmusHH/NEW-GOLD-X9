@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "6.04"
+#property version   "6.05"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
 #property description "Z9 DZ-Trader PRO - BUILD 6.03: V6 vector-only rendering, analyser rows refit, equity fills row 2 — analyser row 1 right, equity row 2 left, matrix row 2 right, strip retired"
@@ -309,6 +309,7 @@ int               m_lay_pa_w            = PA_PANEL_W;
 int               m_lay_pa_h            = 0;
 int               m_lay_pa_y            = 0;     // BUILD 6.02: V6 row-1 analyser top
 int               m_v6_mx_x = 0, m_v6_mx_y = 0, m_v6_mx_w = 0, m_v6_mx_h = 0;
+bool              m_v6_cleaned = false;
 int               m_lay_pa_rows         = 5;
 double            m_lay_pa_pitch        = 24.0;
 int               m_lay_cw             = 0;     // chart size the layout was built for
@@ -616,7 +617,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v6.04  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v6.05  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -666,7 +667,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v6.04 Initialized.");
+   Print("Z9 DZ-Trader PRO v6.05 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2502,8 +2503,18 @@ void RoundCardCorners(string prefix, int cx0, int cy0, int cw, int ch)
    SkinImage(prefix + "Rbr", cx0 + cw - 12,  cy0 + ch - 12,  12, 12, SkinPath("card_br.bmp"));
   }
 
+void V6FirstClean()
+  {
+   if(m_v6_cleaned || !InpThemeV6) return;
+   m_v6_cleaned = true;
+   //--- wipe anything a previous build left behind (skin tabs, legends, ghost rows)
+   ObjectsDeleteAll(0, "Z9DZ_");
+   ChartRedraw(0);
+  }
+
 void RenderTopStrip()
   {
+   V6FirstClean();
    if(!InpShowTopStrip || m_lay_top_h <= 0 || m_lay_top_w < 160) return;
    int x = m_lay_top_x, y = m_lay_top_y, w = m_lay_top_w, h = m_lay_top_h;
 
@@ -3011,9 +3022,9 @@ void RenderDashboard()
      }
 
    // ACCOUNT
-   CreateOrUpdateText(GUI_PREFIX + "Kpi1Lbl", "ACCOUNT", tx, cur_y + 8, InpPanelMutedColor, 7, true, "Segoe UI");
-   CreateOrUpdateText(GUI_PREFIX + "Kpi1Val", IntegerToString(AccountNumber()), tx, cur_y + 20, InpPanelTextColor, 12, true, "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "Kpi1Sub", "LIVE - USD", tx, cur_y + 38, InpPanelMutedColor, 7, false, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "Kpi1Lbl", (InpThemeV6 ? "BALANCE" : "ACCOUNT"), tx, cur_y + 8, (InpThemeV6 ? V6_MUT : InpPanelMutedColor), 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PREFIX + "Kpi1Val", (InpThemeV6 ? StringFormat("$%.2f", AccountBalance()) : IntegerToString(AccountNumber())), tx, cur_y + 20, (InpThemeV6 ? V6_GOLD : InpPanelTextColor), (InpThemeV6 ? 15 : 12), true, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "Kpi1Sub", (InpThemeV6 ? StringFormat("#%d  LIVE-USD", AccountNumber()) : "LIVE - USD"), tx, cur_y + 38, (InpThemeV6 ? V6_MUT : InpPanelMutedColor), 7, false, "Consolas");
    CreateOrUpdateTextAnchored(GUI_PREFIX + "Kpi1Bal", StringFormat("BAL $%.2f", balance), card_x + card_w - 12, cur_y + 22, InpPanelTextColor, 9, true, "Consolas", ANCHOR_RIGHT_UPPER);
 
    // EQUITY
@@ -3355,7 +3366,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.04", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.05", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
