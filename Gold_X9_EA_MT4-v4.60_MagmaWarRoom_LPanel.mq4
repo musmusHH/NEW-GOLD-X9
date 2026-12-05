@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.47"
+#property version   "5.48"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.47"
+#property description "Z9 DZ-Trader PRO - BUILD 5.48 square frame with chart navigation"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -124,6 +124,8 @@ extern int              InpPanelY              = 0;              // Left Panel Y
 extern int              InpEqPanelMarginX      = 0;              // Right Panels Right Margin (Pixels)
 extern int              InpEqGapX              = 4;              // BUILD 5.41: equity card hugs the HUD
 extern int              InpPaRightInset        = 8;              // BUILD 5.42: small margin so the - button stays visible
+extern bool             InpShowTopStrip        = true;           // BUILD 5.48: square frame - top strip panel
+extern int              InpTopStripH          = 40;             // top strip height
 extern int              InpEqPanelMarginY      = 0;              // Equity Panel Bottom Margin (Pixels)
 extern int              InpPaPanelY            = 0;              // Profit Analyser Top Y Position (Pixels)
 extern bool             InpReservePriceScale   = false;          // MT4 already leaves the price scale out of the chart width
@@ -291,6 +293,11 @@ int               m_lay_bot             = 0;     // common bottom line of HUD / 
 int               m_lay_hud_h           = 600;
 int               m_lay_eq_x            = 0;
 int                 m_lay_eq_w             = 486;   // BUILD 5.39 dynamic equity width
+int                 m_lay_top_x           = 0;     // BUILD 5.48 top strip rect
+int                 m_lay_top_y           = 0;
+int                 m_lay_top_w           = 0;
+int                 m_lay_top_h           = 0;
+int                 m_chart_nav           = 0;     // bars shifted back from the end
 int               m_lay_eq_y            = 0;
 int               m_lay_pa_x            = 0;
 int               m_lay_pa_w            = PA_PANEL_W;
@@ -332,6 +339,7 @@ string            m_gv_prefix            = "";
 #define GUI_PREFIX    "GoldX9_GUI_"
 #define GUI_EQ_PREFIX "GoldX9_EQ_"
 #define GUI_PA_PREFIX "GoldX9_PA_"
+#define GUI_TOP_PREFIX "GoldX9_TOP_"
 #define SWING_PREFIX  "GoldX9_SWING_"
 
 //--- Solid Raised Neon Pro Theme Colors (100% MT4-safe RGB)
@@ -608,7 +616,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.47 Initialized.");
+   Print("Z9 DZ-Trader PRO v5.48 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -624,6 +632,7 @@ void OnDeinit(const int reason)
    ObjectsDeleteAll(0, GUI_PREFIX);
    ObjectsDeleteAll(0, GUI_EQ_PREFIX);
    ObjectsDeleteAll(0, GUI_PA_PREFIX);
+   ObjectsDeleteAll(0, GUI_TOP_PREFIX);
    ObjectsDeleteAll(0, CD_PREFIX);
    ObjectsDeleteAll(0, SWING_PREFIX);
    EventKillTimer();
@@ -652,6 +661,7 @@ void OnTimer()
       if(InpShowPanel)        RenderDashboard();
       if(InpShowProfitPanel)  RenderProfitAnalyserPanel();
       if(InpShowEquityPanel)  RenderEquityCurvePanel();
+      RenderTopStrip();
       ChartRedraw(0);
      }
 
@@ -744,6 +754,7 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
             RenderProfitAnalyserPanel();
          if(InpShowEquityPanel)
             RenderEquityCurvePanel();
+         RenderTopStrip();
          RenderCandleCountdown();
          ChartRedraw(0);
         }
@@ -764,6 +775,13 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
      }
 
    //--- Left Command HUD Buttons
+   //--- BUILD 5.48: chart navigation controls in the top strip
+   if(sparam == GUI_TOP_PREFIX + "BtnZoomIn")  { ChartZoomStep(+1); return; }
+   if(sparam == GUI_TOP_PREFIX + "BtnZoomOut") { ChartZoomStep(-1); return; }
+   if(sparam == GUI_TOP_PREFIX + "BtnBack")    { ChartNavStep(+12);  return; }
+   if(sparam == GUI_TOP_PREFIX + "BtnFwd")     { ChartNavStep(-12);  return; }
+   if(sparam == GUI_TOP_PREFIX + "BtnCenter")  { ChartRecentre();   return; }
+
    if(sparam == GUI_PREFIX + "BtnMin")
      {
       m_panel_minimized = !m_panel_minimized;
@@ -2374,6 +2392,72 @@ string TilePx(double v)
    return DoubleToString(v, 2);
   }
 
+
+//+------------------------------------------------------------------+
+//| BUILD 5.48 - top strip of the square frame: brand, clock,        |
+//| chart navigation controls (zoom / pan / re-centre)               |
+//+------------------------------------------------------------------+
+void RenderTopStrip()
+  {
+   if(!InpShowTopStrip || m_lay_top_h <= 0 || m_lay_top_w < 160) return;
+   int x = m_lay_top_x, y = m_lay_top_y, w = m_lay_top_w, h = m_lay_top_h;
+
+   CreateOrUpdateRect(GUI_TOP_PREFIX + "Bg", x, y, w, h, InpPanelBgColor, InpPanelBorderColor);
+   CreateOrUpdateRect(GUI_TOP_PREFIX + "Accent", x, y, w, 2, CLR_CYAN, CLR_CYAN);
+   CreateOrUpdateText(GUI_TOP_PREFIX + "Brand", "Z9 DZ-Trader PRO", x + 12, y + 6, C'233,196,106', 9, true, "Segoe UI");
+   CreateOrUpdateText(GUI_TOP_PREFIX + "Sub", "AMAZIGH GOLD ENGINE", x + 12, y + 22, InpPanelMutedColor, 6, false, "Segoe UI");
+
+   //--- clock: date in white, time in gold (same language as the HUD)
+   int cx = x + 196;
+   CreateOrUpdateText(GUI_TOP_PREFIX + "Date", TimeToString(TimeCurrent(), TIME_DATE), cx, y + 7, C'255,255,255', 8, true, "Consolas");
+   CreateOrUpdateText(GUI_TOP_PREFIX + "Time", TimeToString(TimeCurrent(), TIME_SECONDS), cx, y + 18, C'233,196,106', 11, true, "Consolas");
+
+   //--- session + spread chips
+   string sess = "ASIA";
+   int hh = TimeHour(TimeCurrent());
+   if(hh >= 7  && hh < 12) sess = "LONDON";
+   if(hh >= 12 && hh < 16) sess = "LONDON/NY";
+   if(hh >= 16 && hh < 21) sess = "NEW YORK";
+   CreateOrUpdateText(GUI_TOP_PREFIX + "Sess", sess, cx + 108, y + 8, InpPanelTextColor, 8, true, "Segoe UI");
+   CreateOrUpdateText(GUI_TOP_PREFIX + "Sprd", StringFormat("SPREAD %d", (int)SymbolInfoInteger(_Symbol, SYMBOL_SPREAD)), cx + 108, y + 22, InpPanelMutedColor, 7, false, "Consolas");
+
+   //--- chart controls, docked at the right end of the strip
+   int bw = 24, bh = 20, gap = 4;
+   int bx = x + w - (5 * bw + 4 * gap) - 8;
+   CreateOrUpdateButtonEx(GUI_TOP_PREFIX + "BtnZoomOut", "-", bx,          y + 10, bw, bh, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 9);
+   CreateOrUpdateButtonEx(GUI_TOP_PREFIX + "BtnZoomIn",  "+", bx + 28,     y + 10, bw, bh, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 9);
+   CreateOrUpdateButtonEx(GUI_TOP_PREFIX + "BtnBack",    "<", bx + 56,     y + 10, bw, bh, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 9);
+   CreateOrUpdateButtonEx(GUI_TOP_PREFIX + "BtnFwd",     ">", bx + 84,     y + 10, bw, bh, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER, 9);
+   CreateOrUpdateButtonEx(GUI_TOP_PREFIX + "BtnCenter",  "|", bx + 112,    y + 10, bw, bh, CLR_BTN_BG, CLR_CYAN, CLR_BTN_BORDER, 9);
+  }
+
+void ChartZoomStep(int dir)
+  {
+   int sc = (int)ChartGetInteger(0, CHART_SCALE, 0);
+   sc += dir;
+   if(sc < 0) sc = 0;
+   if(sc > 5) sc = 5;
+   ChartSetInteger(0, CHART_SCALE, sc);
+   ChartRedraw(0);
+  }
+
+void ChartNavStep(int bars)
+  {
+   m_chart_nav += bars;
+   if(m_chart_nav < 0) m_chart_nav = 0;
+   if(m_chart_nav > 20000) m_chart_nav = 20000;
+   ChartNavigate(0, CHART_END, -m_chart_nav);
+   ChartRedraw(0);
+  }
+
+void ChartRecentre()
+  {
+   m_chart_nav = 0;
+   ChartSetInteger(0, CHART_AUTOSCROLL, true);
+   ChartNavigate(0, CHART_END, 0);
+   ChartRedraw(0);
+  }
+
 //+------------------------------------------------------------------+
 //| BUILD 5.25 - shared panel layout                                 |
 //| Main panel, equity curve and profit analyser all end on ONE line |
@@ -2430,12 +2514,15 @@ void LayoutRecalc()
    //--- 1920x1080 desktop both get a sane picture, and never an overlap.
    int pw = PA_PANEL_W;
    int px = cw - pw;
+   //--- BUILD 5.48: the top strip closes the square frame around the chart
+   m_lay_top_h = InpShowTopStrip ? InpTopStripH : 0;
+   int pa_top  = InpPaPanelY + (m_lay_top_h > 0 ? m_lay_top_h + LAYOUT_GAP : 0);
    //--- BUILD 5.39: if the right-hand column would be too tight for the seven
    //--- analyser columns, the equity card switches to its 415 px skin so the
    //--- column keeps real width instead of being squeezed.
    m_lay_eq_w = EQ_PANEL_W;
    int eq_right = m_lay_eq_x + m_lay_eq_w;
-   int pa_h = m_lay_bot - InpPaPanelY;
+   int pa_h = m_lay_bot - pa_top;
 
    int narrow = cw - InpPaRightInset - eq_right - LAYOUT_GAP;
    if(narrow < 350 && (cw - InpPaRightInset - m_lay_eq_x - LAYOUT_GAP - EQ_NARROW_W) >= 400)
@@ -2478,10 +2565,15 @@ void LayoutRecalc()
       pa_h = m_lay_eq_y - 10 - InpPaPanelY;
      }
    m_lay_pa_x = px;
+   m_lay_top_x = m_lay_eq_x;
+   m_lay_top_y = InpPaPanelY;
+   m_lay_top_w = px - m_lay_eq_x - LAYOUT_GAP;
+   if(m_lay_top_w < 160) m_lay_top_h = 0;
+
    m_lay_pa_w = pw;
    m_lay_pa_h = pa_h;
-   if(m_lay_pa_h > m_lay_bot - InpPaPanelY)   // never run past the shared bottom line
-      m_lay_pa_h = m_lay_bot - InpPaPanelY;
+   if(m_lay_pa_h > m_lay_bot - pa_top)       // never run past the shared bottom line
+      m_lay_pa_h = m_lay_bot - pa_top;
    if(m_lay_pa_h < PA_HEAD_H + PA_FOOT_H + 48)
       m_lay_pa_h = PA_HEAD_H + PA_FOOT_H + 48;
 
@@ -3073,7 +3165,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.47", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.48", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
