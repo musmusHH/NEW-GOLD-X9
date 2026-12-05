@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "6.01"
+#property version   "6.02"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 6.01: V6 vivid theme palette + 18 new BMP assets (no neon)"
+#property description "Z9 DZ-Trader PRO - BUILD 6.02: the V6 two-row grid — analyser row 1 right, equity row 2 left, matrix row 2 right, strip retired"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -307,6 +307,8 @@ int               m_lay_eq_y            = 0;
 int               m_lay_pa_x            = 0;
 int               m_lay_pa_w            = PA_PANEL_W;
 int               m_lay_pa_h            = 0;
+int               m_lay_pa_y            = 0;     // BUILD 6.02: V6 row-1 analyser top
+int               m_v6_mx_x = 0, m_v6_mx_y = 0, m_v6_mx_w = 0, m_v6_mx_h = 0;
 int               m_lay_pa_rows         = 5;
 double            m_lay_pa_pitch        = 24.0;
 int               m_lay_cw             = 0;     // chart size the layout was built for
@@ -605,7 +607,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v6.01  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v6.02  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -655,7 +657,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v6.01 Initialized.");
+   Print("Z9 DZ-Trader PRO v6.02 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2674,6 +2676,8 @@ void LayoutRecalc()
    int eq_right = m_lay_eq_x + m_lay_eq_w;
    int pa_h = m_lay_bot - pa_top;
 
+
+
    int narrow = cw - InpPaRightInset - eq_right - LAYOUT_GAP;
    if(narrow < 350 && (cw - InpPaRightInset - m_lay_eq_x - LAYOUT_GAP - EQ_NARROW_W) >= 400)
     {
@@ -2733,6 +2737,42 @@ void LayoutRecalc()
    if(rows > 30) rows = 30;
    m_lay_pa_rows  = rows;
    m_lay_pa_pitch = (double)rows_area / (double)rows;
+
+   //=== BUILD 6.02: V6 two-row grid =========================================
+   if(InpThemeV6)
+     {
+      int M6  = 10;
+      int G6  = 12;
+      int r1h = (int)MathMax(240.0, (m_lay_bot - 3 * M6) * 0.47);
+      int r1b = M6 + r1h;
+      int r2t = r1b + G6;
+      int lw6 = 402;
+      // row 1 right: the analyser
+      m_lay_pa_x = InpPanelX + lw6 + G6;
+      m_lay_pa_w = m_lay_cw - InpPaRightInset - m_lay_pa_x;
+      if(m_lay_pa_w < 420) m_lay_pa_w = 420;
+      m_lay_pa_y = InpPaPanelY;
+      m_lay_pa_h = r1b - InpPaPanelY;
+      // row 2 left: the equity card
+      m_lay_eq_x = InpPanelX + M6;
+      m_lay_eq_y = r2t;
+      m_lay_eq_w = 610;
+      int maxeqw = m_lay_cw - InpPaRightInset - m_lay_eq_x - 440;
+      if(m_lay_eq_w > maxeqw) m_lay_eq_w = maxeqw;
+      if(m_lay_eq_w < 380) m_lay_eq_w = 380;
+      // row 2 right: the strategy matrix
+      m_v6_mx_x = m_lay_eq_x + m_lay_eq_w + G6;
+      m_v6_mx_y = r2t;
+      m_v6_mx_w = m_lay_cw - InpPaRightInset - m_v6_mx_x;
+      if(m_v6_mx_w < 300) m_v6_mx_w = 300;
+      m_v6_mx_h = m_lay_bot - r2t;
+      // the HUD keeps only row 1, and the top strip is retired
+      m_lay_hud_h  = r1h;
+      m_lay_top_h  = 0;
+      m_lay_top_w  = 0;
+      pa_h         = m_lay_pa_h;
+      m_lay_eq_w   = m_lay_eq_w;
+     }
   }
 
 //--- recompute the layout whenever the chart area really changed
@@ -2999,13 +3039,17 @@ void RenderDashboard()
          active_cnt++;
      }
 
-   CreateOrUpdateRect(GUI_PREFIX + "StratCard", x + 10, cur_y, width - 20, (big_fr ? 320 : 300), InpPanelCardColor, CLR_BORDER);
+   int sm_x = x + 10, sm_y = cur_y, sm_w = width - 20, sm_h = (big_fr ? 320 : 300);
+   if(InpThemeV6 && m_v6_mx_w > 0)
+     { sm_x = m_v6_mx_x; sm_y = m_v6_mx_y; sm_w = m_v6_mx_w; sm_h = m_v6_mx_h; }
+   CreateOrUpdateRect(GUI_PREFIX + "StratCard", sm_x, sm_y, sm_w, sm_h, (InpThemeV6 ? V6_TILE : InpPanelCardColor), (InpThemeV6 ? V6_EDGE : CLR_BORDER));
+   if(InpThemeV6) CreateOrUpdateRect(GUI_PREFIX + "StratAccent", sm_x, sm_y, sm_w, 2, V6_PURPLE, V6_PURPLE);
    //--- BUILD 5.67: round every vector card (drawn last -> on top of the rects)
    RoundCardCorners(GUI_PREFIX + "K1", card_x,       cur_y + 2,   card_w, 54);
    RoundCardCorners(GUI_PREFIX + "K2", card_x,       cur_y + 62,  card_w, 58);
    RoundCardCorners(GUI_PREFIX + "K3", card_x,       cur_y + 126, card_w, 50);
    RoundCardCorners(GUI_PREFIX + "DD", x + 10,       cur_y - 74,  width - 20, 66);
-   RoundCardCorners(GUI_PREFIX + "SM", x + 10,       cur_y,       width - 20, (big_fr ? 320 : 300));
+   RoundCardCorners(GUI_PREFIX + "SM", sm_x, sm_y, sm_w, sm_h);
    //--- BUILD 5.68: mini chart in the free middle gap (below strip, above equity)
    {
     int gx = InpPanelX + 402 + 10;
@@ -3015,13 +3059,13 @@ void RenderDashboard()
     RenderMiniChart(gx, gy, gw, gh);
    }
    ObjectDelete(0, GUI_PREFIX + "StratHdr");
-   CreateOrUpdateText(GUI_PREFIX + "StratCnt", StringFormat("%d/9 ACTIVE", active_cnt), x + 168, cur_y + 5, CLR_CYAN, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PREFIX + "StratCnt", StringFormat("%d/9 ACTIVE", active_cnt), sm_x + 158, sm_y + 7, CLR_CYAN, 7, true, "Segoe UI");
 
-   int grid_x = x + 18;
-   int grid_y = cur_y + 20;
    int gap    = 6;
-   int cell_w = (width - 36 - 2 * gap) / 3;
-   int cell_h = big_fr ? 110 : 96;  // BUILD 5.56: the action pad moved out, the tiles take the space
+   int grid_x = (InpThemeV6 ? sm_x + 8 : x + 18);
+   int grid_y = (InpThemeV6 ? sm_y + 28 : cur_y + 20);
+   int cell_w = (InpThemeV6 ? (sm_w - 16 - 2 * gap) / 3 : (width - 36 - 2 * gap) / 3);
+   int cell_h = (InpThemeV6 ? (sm_h - 36 - 2 * gap) / 3 : (big_fr ? 110 : 96));  // BUILD 5.56: the action pad moved out, the tiles take the space
 
    for(int i = 0; i < 9; i++)
      {
@@ -3291,7 +3335,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.01", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.02", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
@@ -4552,7 +4596,7 @@ void RenderProfitAnalyserPanel()
    LayoutEnsure();
    int pw = m_lay_pa_w;
    int px = m_lay_pa_x;
-   int py = InpPaPanelY;
+   int py = (InpThemeV6 ? m_lay_pa_y : InpPaPanelY);
    if(py < 0) py = 0;
 
    if(pw < 280 || m_lay_pa_h <= 0)   // BUILD 5.32: 297 px columns are valid now
@@ -6299,7 +6343,7 @@ void DeleteMiniChart()
 
 void RenderMiniChart(int mx, int my, int mw, int mh)
   {
-   if(!InpMiniChart || mw < 140 || mh < 70) { DeleteMiniChart(); return; }
+   if(InpThemeV6 || !InpMiniChart || mw < 140 || mh < 70) { DeleteMiniChart(); return; }
 
    string sym = (InpMiniChartSym == "" ? _Symbol : InpMiniChartSym);
    int    tf  = (InpMiniChartTF == 0 ? Period() : InpMiniChartTF);
