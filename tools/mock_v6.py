@@ -6,7 +6,7 @@ Row 2: EQUITY CURVE (stats + plot + pills) | STRATEGY MATRIX (3x3 tiles)
 Rendered at the user's chart size so proportions are honest.
 """
 import importlib.util, sys
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageChops, ImageFilter
 
 spec = importlib.util.spec_from_file_location("aui", "tools/make_ui_assets.py")
 U = importlib.util.module_from_spec(spec); sys.modules["aui"] = U; spec.loader.exec_module(U)
@@ -341,5 +341,11 @@ for i, (num, name, tf, st, o1, s1, p1, o2, s2, p2, lock) in enumerate(T):
     else:
         t(bx + 8, ty + 1, "no position open", f(6, False), MUT)
 
-img.save("Z9_V6_MOCK_1362x653.png")
+# --------------------------------------------------------------- NEON BLOOM
+lum  = img.convert("L").point(lambda v: 255 if v > 78 else 0)
+glow = ImageChops.multiply(img, lum.convert("RGB"))
+glow = glow.filter(ImageFilter.GaussianBlur(3.2))
+glow = ImageChops.add(glow, glow.filter(ImageFilter.GaussianBlur(7.5)))
+out  = ImageChops.add(img, glow, scale=1.55)
+out.save("Z9_V6_MOCK_1362x653.png")
 print("saved Z9_V6_MOCK_1362x653.png", img.size)
