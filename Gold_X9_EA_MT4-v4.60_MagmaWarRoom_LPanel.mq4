@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.45"
+#property version   "5.46"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.45"
+#property description "Z9 DZ-Trader PRO - BUILD 5.46"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -608,7 +608,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.45 Initialized.");
+   Print("Z9 DZ-Trader PRO v5.46 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -3073,7 +3073,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.45", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.46", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
