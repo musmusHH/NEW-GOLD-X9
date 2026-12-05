@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.56"
+#property version   "5.57"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.56: order pad in the top strip, 96/110 px tiles, forced Images sub-folder"
+#property description "Z9 DZ-Trader PRO - BUILD 5.57: order pad in the top strip (plain function buttons), 96/110 px tiles"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -571,7 +571,7 @@ int OnInit()
      }
 
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v5.56  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v5.57  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -621,7 +621,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.56 Initialized.");
+   Print("Z9 DZ-Trader PRO v5.57 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2428,6 +2428,14 @@ string TilePx(double v)
 //| BUILD 5.48 - top strip of the square frame: brand, clock,        |
 //| chart navigation controls (zoom / pan / re-centre)               |
 //+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
+//| BUILD 5.57: one execution button inside the top strip            |
+//+------------------------------------------------------------------+
+void TopStripButton(string id, string lbl, int idx, int x0, int y0, color bgc, color fg, color bdc)
+  {
+   CreateOrUpdateButtonEx(GUI_PREFIX + id, lbl, x0 + idx * 42, y0, 38, 22, bgc, fg, bdc, 6);
+  }
+
 void RenderTopStrip()
   {
    if(!InpShowTopStrip || m_lay_top_h <= 0 || m_lay_top_w < 160) return;
@@ -2478,31 +2486,26 @@ void RenderTopStrip()
    //--- GUI_PREFIX namespace, so the existing click handlers keep working.
    if(h >= 70)
      {
-      int ob_w  = 38, ob_h = 22, ob_gap = 4;
-      int ob_y  = y + h - ob_h - 6;
+      int ob_y  = y + h - 22 - 6;
       int ob_x  = x + 8;
-      int ob_i  = 0;
-
-      #define TOP_BTN(id, lbl, fg, bgc, bdc) \
-         CreateOrUpdateButtonEx(GUI_PREFIX + id, lbl, ob_x + (ob_i++) * (ob_w + ob_gap), ob_y, ob_w, ob_h, bgc, fg, bdc, 6);
-
       string pause_lbl = m_user_paused ? "RESUME" : "PAUSE";
       color  pause_fg  = m_user_paused ? CLR_POSITIVE : CLR_WARNING;
-      TOP_BTN("BtnPause",      pause_lbl, pause_fg, CLR_BTN_BG, CLR_BTN_BORDER);
-      TOP_BTN("BtnLevels",     m_show_swing_lines ? "LVLS" : "LVLS", m_show_swing_lines ? CLR_CYAN : InpPanelMutedColor, CLR_BTN_BG, CLR_BTN_BORDER);
-      TOP_BTN("BtnCloseBuys",  "CLS BUY", CLR_BUY_BTN_FG, CLR_BTN_BG, CLR_BTN_BORDER);
-      TOP_BTN("BtnCloseSells", "CLS SELL", CLR_SELL_BTN_FG, CLR_BTN_BG, CLR_BTN_BORDER);
-      TOP_BTN("BtnDelPend",    "DEL PEND", CLR_WARNING, CLR_BTN_BG, CLR_BTN_BORDER);
-      TOP_BTN("BtnCloseAll",   "CLOSE ALL", CLR_BTN_RED_FG, CLR_BTN_RED, CLR_BTN_RED_BD);
-      TOP_BTN("BtnBEAll",      "BE ALL", CLR_CYAN, CLR_BTN_BG, CLR_BTN_BORDER);
-      TOP_BTN("BtnTrailAll",   "TRAIL", CLR_LIME, CLR_BTN_BG, CLR_BTN_BORDER);
-      color reset_bg2 = halted ? CLR_BTN_RST_HALT : CLR_BTN_RST_BG;
-      color reset_fg2 = halted ? CLR_WHITE : CLR_POSITIVE;
-      color reset_bd2 = halted ? CLR_NEON_RED : C'0,190,160';
-      TOP_BTN("BtnResetHalt",  halted ? "RESET HALT" : "RESET", reset_fg2, reset_bg2, reset_bd2);
-      TOP_BTN("BtnSaveReport", "SAVE", CLR_WARNING, CLR_BTN_BG, C'120,86,10');
-      TOP_BTN("BtnRefresh",    "REFRESH", InpPanelTextColor, CLR_BTN_BG, CLR_BTN_BORDER);
-      #undef TOP_BTN
+      bool   is_halted = (m_daily_halted || m_total_halted);
+      color  reset_bg2 = is_halted ? CLR_BTN_RST_HALT : CLR_BTN_RST_BG;
+      color  reset_fg2 = is_halted ? CLR_WHITE : CLR_POSITIVE;
+      color  reset_bd2 = is_halted ? CLR_NEON_RED : C'0,190,160';
+
+      TopStripButton("BtnPause",      pause_lbl,  0, ob_x, ob_y, CLR_BTN_BG, pause_fg, CLR_BTN_BORDER);
+      TopStripButton("BtnLevels",     "LVLS",     1, ob_x, ob_y, CLR_BTN_BG, (m_show_swing_lines ? CLR_CYAN : InpPanelMutedColor), CLR_BTN_BORDER);
+      TopStripButton("BtnCloseBuys",  "CLS BUY",  2, ob_x, ob_y, CLR_BTN_BG, CLR_BUY_BTN_FG, CLR_BTN_BORDER);
+      TopStripButton("BtnCloseSells", "CLS SELL", 3, ob_x, ob_y, CLR_BTN_BG, CLR_SELL_BTN_FG, CLR_BTN_BORDER);
+      TopStripButton("BtnDelPend",    "DEL PEND", 4, ob_x, ob_y, CLR_BTN_BG, CLR_WARNING, CLR_BTN_BORDER);
+      TopStripButton("BtnCloseAll",   "CLOSE ALL",5, ob_x, ob_y, CLR_BTN_RED, CLR_BTN_RED_FG, CLR_BTN_RED_BD);
+      TopStripButton("BtnBEAll",      "BE ALL",   6, ob_x, ob_y, CLR_BTN_BG, CLR_CYAN, CLR_BTN_BORDER);
+      TopStripButton("BtnTrailAll",   "TRAIL",    7, ob_x, ob_y, CLR_BTN_BG, CLR_LIME, CLR_BTN_BORDER);
+      TopStripButton("BtnResetHalt",  (is_halted ? "RESET HALT" : "RESET"), 8, ob_x, ob_y, reset_bg2, reset_fg2, reset_bd2);
+      TopStripButton("BtnSaveReport", "SAVE",     9, ob_x, ob_y, CLR_BTN_BG, CLR_WARNING, C'120,86,10');
+      TopStripButton("BtnRefresh",    "REFRESH", 10, ob_x, ob_y, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER);
      }
    else
      {
@@ -3223,7 +3226,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.56", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.57", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
