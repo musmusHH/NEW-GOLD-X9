@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.67"
+#property version   "5.68"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.67: rounded corners on every vector card (4 corner bitmaps per card)"
+#property description "Z9 DZ-Trader PRO - BUILD 5.68: real-data mini candlestick chart in the free middle area (pixel space)"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -119,6 +119,10 @@ extern color            InpPanelCardColor      = C'28,34,50';    // Inner Card B
 extern color            InpPanelHeaderColor    = C'41,98,255';   // Panel Primary Accent Color (#2962FF)
 extern color            InpPanelTextColor      = C'232,240,252'; // Primary Text Color (#E8F0FC)
 extern color            InpPanelMutedColor     = C'145,158,180'; // Muted Label Color (#919EB4)
+extern bool             InpMiniChart          = true;   // BUILD 5.68: draw a mini candlestick chart in the free middle area
+extern int              InpMiniChartBars       = 36;     // Mini chart bars (8..48)
+extern string           InpMiniChartSym        = "";     // Mini chart symbol ("" = current)
+extern int              InpMiniChartTF         = 0;      // Mini chart timeframe (0 = current)
 extern int              InpPanelX              = 0;              // Left Panel X Position (Pixels)
 extern int              InpPanelY              = 0;              // Left Panel Y Position (Pixels)
 extern int              InpEqPanelMarginX      = 0;              // Right Panels Right Margin (Pixels)
@@ -581,7 +585,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v5.67  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v5.68  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -631,7 +635,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.67 Initialized.");
+   Print("Z9 DZ-Trader PRO v5.68 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2982,6 +2986,14 @@ void RenderDashboard()
    RoundCardCorners(GUI_PREFIX + "K3", card_x,       cur_y + 126, card_w, 50);
    RoundCardCorners(GUI_PREFIX + "DD", x + 10,       cur_y - 74,  width - 20, 66);
    RoundCardCorners(GUI_PREFIX + "SM", x + 10,       cur_y,       width - 20, (big_fr ? 320 : 300));
+   //--- BUILD 5.68: mini chart in the free middle gap (below strip, above equity)
+   {
+    int gx = InpPanelX + 402 + 10;
+    int gy = m_lay_top_y + m_lay_top_h + 10;
+    int gw = m_lay_pa_x - gx - 10;
+    int gh = m_lay_eq_y - gy - 10;
+    RenderMiniChart(gx, gy, gw, gh);
+   }
    ObjectDelete(0, GUI_PREFIX + "StratHdr");
    CreateOrUpdateText(GUI_PREFIX + "StratCnt", StringFormat("%d/9 ACTIVE", active_cnt), x + 168, cur_y + 5, CLR_CYAN, 7, true, "Segoe UI");
 
@@ -3259,7 +3271,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.67", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.68", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
@@ -6255,6 +6267,79 @@ string FreqToString(ENUM_TRADE_FREQ f)
 //+------------------------------------------------------------------+
 //| Native MQL4 GUI Primitives (Solid Raised + Neon)                 |
 //+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
+//| BUILD 5.68: mini candlestick chart drawn entirely in pixel space  |
+//|   bodies/wicks are 1px OBJ_RECTANGLE_LABELs, so the picture never  |
+//|   moves with scroll/zoom and needs no time/price conversion.      |
+//+------------------------------------------------------------------+
+void DeleteMiniChart()
+  {
+   ObjectsDeleteAll(0, "Z9DZ_MC_");
+  }
+
+void RenderMiniChart(int mx, int my, int mw, int mh)
+  {
+   if(!InpMiniChart || mw < 140 || mh < 70) { DeleteMiniChart(); return; }
+
+   string sym = (InpMiniChartSym == "" ? _Symbol : InpMiniChartSym);
+   int    tf  = (InpMiniChartTF == 0 ? Period() : InpMiniChartTF);
+   int    n   = InpMiniChartBars;
+   if(n < 8)  n = 8;
+   if(n > 48) n = 48;
+
+   double hi = -1e9, lo = 1e9;
+   for(int i = 0; i < n; i++)
+     {
+      double hh = iHigh(sym, tf, i);
+      double ll = iLow(sym, tf, i);
+      if(hh <= 0 || ll <= 0) continue;
+      if(hh > hi) hi = hh;
+      if(ll < lo) lo = ll;
+     }
+   if(hi <= lo) { DeleteMiniChart(); return; }
+   double pad = (hi - lo) * 0.08;  hi += pad;  lo -= pad;
+   double rng = hi - lo;
+   if(rng <= 0) { DeleteMiniChart(); return; }
+
+   CreateOrUpdateRect("Z9DZ_MC_Bg", mx, my, mw, mh, InpPanelBgColor, CLR_BORDER);
+   CreateOrUpdateRect("Z9DZ_MC_Accent", mx, my, mw, 2, CLR_CYAN, CLR_CYAN);
+   CreateOrUpdateText("Z9DZ_MC_Ttl", sym + "  " + TFToString((ENUM_TIMEFRAMES)tf) + "  MINI CHART",
+                      mx + 10, my + 6, CLR_CYAN, 8, true, "Segoe UI");
+
+   int ix = mx + 10, iy = my + 26, iw = mw - 20, ih = mh - 38;
+   int pitch = iw / n;  if(pitch < 3) pitch = 3;
+   int bw    = (pitch >= 6 ? pitch - 2 : 1);
+
+   for(int i = 0; i < n; i++)
+     {
+      int    bi = n - 1 - i;                       // oldest on the left
+      double o  = iOpen(sym, tf, bi),  c = iClose(sym, tf, bi);
+      double h2 = iHigh(sym, tf, bi),  l2 = iLow(sym, tf, bi);
+      if(o <= 0 || c <= 0) continue;
+      int x  = ix + i * pitch;
+      int yh = iy + (int)((hi - h2) / rng * ih);
+      int yl = iy + (int)((hi - l2) / rng * ih);
+      int yo = iy + (int)((hi - o)  / rng * ih);
+      int yc = iy + (int)((hi - c)  / rng * ih);
+      color col = (c >= o) ? C'34,197,94' : C'239,68,68';
+      int cx = x + bw / 2;
+      if(yl > yh) CreateOrUpdateRect("Z9DZ_MC_w" + (string)i, cx, yh, 1, yl - yh, col, col);
+      else        CreateOrUpdateRect("Z9DZ_MC_w" + (string)i, cx, yl, 1, yh - yl, col, col);
+      int top = MathMin(yo, yc), bot = MathMax(yo, yc);
+      if(bot - top < 2) bot = top + 2;
+      CreateOrUpdateRect("Z9DZ_MC_b" + (string)i, x, top, bw, bot - top, col, col);
+     }
+
+   double last = iClose(sym, tf, 0);
+   if(last > 0)
+     {
+      int yp = iy + (int)((hi - last) / rng * ih);
+      CreateOrUpdateRect("Z9DZ_MC_Last", ix, yp, iw, 1, CLR_CYAN, CLR_CYAN);
+      CreateOrUpdateText("Z9DZ_MC_LastT", DoubleToString(last, _Digits),
+                         mx + mw - 76, yp - 9, CLR_CYAN, 7, true, "Consolas");
+     }
+  }
+
 void CreateOrUpdateRect(string name, int x, int y, int w, int h, color bg_color, color border_color)
   {
    if(ObjectFind(0, name) < 0)
