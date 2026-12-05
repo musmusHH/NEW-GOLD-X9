@@ -341,11 +341,26 @@ for i, (num, name, tf, st, o1, s1, p1, o2, s2, p2, lock) in enumerate(T):
     else:
         t(bx + 8, ty + 1, "no position open", f(6, False), MUT)
 
-# --------------------------------------------------------------- NEON BLOOM
-lum  = img.convert("L").point(lambda v: 255 if v > 78 else 0)
-glow = ImageChops.multiply(img, lum.convert("RGB"))
-glow = glow.filter(ImageFilter.GaussianBlur(3.2))
-glow = ImageChops.add(glow, glow.filter(ImageFilter.GaussianBlur(7.5)))
-out  = ImageChops.add(img, glow, scale=1.55)
+# ------------------------------------------- NEON GLOW ON THE CARD EDGES ONLY
+edge = Image.new("RGB", (W, H), (0, 0, 0))
+ed = ImageDraw.Draw(edge)
+
+
+def oline(box, col, r=8):
+    ed.rounded_rectangle(box, r, outline=col, width=1)
+
+
+oline(LEFT, (168, 132, 47), 10)      # gold panel edge
+oline(PA,   (124, 82, 214), 10)      # violet analyser edge
+oline(EQ,   (34, 150, 138), 10)      # cyan equity edge
+oline(MX,   (124, 82, 214), 10)      # violet matrix edge
+for i in range(len(T)):
+    bx = mx0 + 12 + (i % 3) * (tw + 10)
+    by = my0 + 34 + (i // 3) * (th + 10)
+    oline((bx, by, bx + tw, by + th), (46, 132, 178), 6)
+    oline((mx0 + 10, my0 + 34, mx1 - 10, my1 - 10), (18, 40, 62), 8)
+
+glow = edge.filter(ImageFilter.GaussianBlur(3.5))
+glow = ImageChops.add(glow, edge.filter(ImageFilter.GaussianBlur(9.0)))
+out = ImageChops.add(img, glow)
 out.save("Z9_V6_MOCK_1362x653.png")
-print("saved Z9_V6_MOCK_1362x653.png", img.size)
