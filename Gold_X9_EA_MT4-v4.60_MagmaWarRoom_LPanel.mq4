@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.49"
+#property version   "5.50"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.49 VAULT skin, square frame, chart navigation"
+#property description "Z9 DZ-Trader PRO - BUILD 5.50 VAULT: state icons on tiles, violet analyser tab"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -616,7 +616,7 @@ int OnInit()
    else
       Print("Gold X9 image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\GoldX9 and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.49 (VAULT skin) Initialized.");
+   Print("Z9 DZ-Trader PRO v5.50 (VAULT skin) Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2949,8 +2949,8 @@ void RenderDashboard()
 
       //--- state word + (pair tag | floating P/L)
       int state_y = big_fr ? 18 : 16;      // clear of the 15 px timeframe chip
-      CreateOrUpdateRect(StringFormat("%sS%d_DOT", GUI_PREFIX, i), cx + 7, cy + state_y, 4, 4, st_color, st_color);
-      CreateOrUpdateText(StringFormat("%sS%d_ST", GUI_PREFIX, i), st_label, cx + 13, cy + state_y - 2, st_color, 7, true, "Segoe UI");
+      ObjectDelete(0, StringFormat("%sS%d_DOT", GUI_PREFIX, i));   // BUILD 5.50: the state icon is baked in the tile
+      CreateOrUpdateText(StringFormat("%sS%d_ST", GUI_PREFIX, i), st_label, cx + 21, cy + state_y - 2, st_color, 7, true, "Segoe UI");
 
       bool is_open = (st_label == "BUY" || st_label == "SELL" || st_label == "BE" || st_label == "TRAIL" || st_label == "SALV");
       string right_txt;
@@ -3165,7 +3165,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.49", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.50", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
@@ -4436,7 +4436,17 @@ void RenderProfitAnalyserPanel()
          CreateNeonHalo(GUI_PA_PREFIX, px, py, pw, 34, CLR_NEON_VIO, CLR_NEON_VIO_MID, CLR_NEON_VIO_DIM);
          CreateOrUpdateRect(GUI_PA_PREFIX + "Bg", px, py, pw, 34, InpPanelBgColor, CLR_NEON_VIO_MID);
          CreateOrUpdateRect(GUI_PA_PREFIX + "AccentTop", px, py, pw, 3, CLR_NEON_VIO, CLR_NEON_VIO);
-         CreateOrUpdateText(GUI_PA_PREFIX + "Title", "PROFIT ANALYSER", px + 12, py + 10, CLR_WHITE, 9, true, "Segoe UI");
+         //--- BUILD 5.50: raised violet tab (concept C)
+         if(InpUseImageSkin)
+           {
+            SkinImage(GUI_PA_PREFIX + "Tab", px + 10, py + 4, 176, 26, SkinPath("pa_tab.png"));
+            CreateOrUpdateText(GUI_PA_PREFIX + "Title", "PROFIT ANALYSER", px + 22, py + 9, CLR_WHITE, 9, true, "Segoe UI");
+           }
+         else
+           {
+            CreateOrUpdateRect(GUI_PA_PREFIX + "Tab", px + 10, py + 4, 176, 24, (88, 58, 158), (173, 140, 255));
+            CreateOrUpdateText(GUI_PA_PREFIX + "Title", "PROFIT ANALYSER", px + 22, py + 8, CLR_WHITE, 9, true, "Segoe UI");
+           }
         }
       color tot_clr_min = (m_pa_total_profit >= 0.0) ? CLR_POSITIVE : CLR_NEGATIVE;
       CreateOrUpdateTextAnchored(GUI_PA_PREFIX + "MiniTot", StringFormat("%s$%.2f | %dD", (m_pa_total_profit >= 0.0 ? "+" : "-"), MathAbs(m_pa_total_profit), m_pa_day_count), px + pw - 42, py + 10, tot_clr_min, 8, true, "Consolas", ANCHOR_RIGHT_UPPER);

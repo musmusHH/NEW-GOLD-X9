@@ -50,6 +50,39 @@ def vault_rrect(canvas, box, r, top, bot, border=None, bw=1, gloss=True):
     edge(LO, 0.55, 1.0)      # dark rim on the lower half
 
 
+def state_icon(canvas, key, colour, x, y, size=11):
+    """small solid glyph per tile state (arrow / clock / trail / exit / dash)"""
+    d = ImageDraw.Draw(canvas, "RGBA")
+    c = colour + (255,)
+    edge = (max(0, colour[0] - 60), max(0, colour[1] - 60), max(0, colour[2] - 60), 255)
+    s = size
+    if key in ("buy", "be"):
+        d.polygon([(x + s / 2, y), (x + s, y + s * 0.6), (x + s * 0.62, y + s * 0.6),
+                   (x + s * 0.62, y + s), (x + s * 0.38, y + s), (x + s * 0.38, y + s * 0.6),
+                   (x, y + s * 0.6)], fill=c, outline=edge)
+    elif key in ("sell", "salv"):
+        d.polygon([(x + s / 2, y + s), (x + s, y + s * 0.4), (x + s * 0.62, y + s * 0.4),
+                   (x + s * 0.62, y), (x + s * 0.38, y), (x + s * 0.38, y + s * 0.4),
+                   (x, y + s * 0.4)], fill=c, outline=edge)
+    elif key == "trail":
+        d.line([(x, y + s * 0.42), (x + s / 2, y + 1), (x + s, y + s * 0.42)], fill=c, width=2)
+        d.line([(x, y + s * 0.58), (x + s / 2, y + s - 1), (x + s, y + s * 0.58)], fill=c, width=2)
+    elif key in ("pend", "wait"):
+        d.ellipse([x, y, x + s, y + s], outline=c, width=2)
+        d.line([(x + s / 2, y + s * 0.28), (x + s / 2, y + s * 0.55)], fill=c, width=1)
+        d.line([(x + s / 2, y + s * 0.55), (x + s * 0.72, y + s * 0.7)], fill=c, width=1)
+    else:                                     # off
+        d.line([(x, y + s / 2), (x + s, y + s / 2)], fill=(90, 104, 128, 255), width=2)
+
+
+_orig_make_cell = U.make_cell
+def make_cell(key, top, bg0, bg1, border, w=118, h=50, r=11):
+    c = _orig_make_cell(key, top, bg0, bg1, border, w, h, r)
+    sy = 15 if h < 60 else 17                 # mirrors state_y in the EA
+    state_icon(c, key, top, 7, sy - 1, 11)
+    return c
+
+U.make_cell = make_cell
 U.rrect = vault_rrect
 
 if __name__ == "__main__":
