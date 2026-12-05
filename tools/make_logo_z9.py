@@ -117,7 +117,10 @@ def lockup(mark, path):
     c = Image.new("RGB", (W, H), (16, 27, 46))
     d = ImageDraw.Draw(c, "RGBA")
     d.rectangle([0, 0, W, 3], fill=(34, 211, 238))
-    c.paste(mark.resize((112, 112), Image.LANCZOS), (44, 74))
+    em = monogram(224, bg=(16, 27, 46), accent=False).resize((112, 112), Image.LANCZOS)
+    mask = Image.new("L", (112, 112), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, 111, 111], radius=14, fill=255)
+    c.paste(em, (44, 74), mask.filter(ImageFilter.GaussianBlur(1.5)))
     f = ImageFont.truetype(FB, 40)
     x, y = 182, 110
     for ch in YAZ + "9":
