@@ -138,36 +138,35 @@ t(px1 - 14, py0 + 14, "UPDATED: 12:02:00", f(8), MUT, "ra")
 # daily table card
 tb = (px0 + 10, py0 + 34, px0 + 372, py1 - 10)
 card(tb, 6, (9, 17, 28), (7, 14, 24), EDGE_S)
-t(tb[0] + 10, tb[1] + 7, "DAILY PERFORMANCE  (SERVER TIME)", f(8), MUT)
-cols = ["DATE", "LOT", "TRADES", "$/TRADE", "PROFIT", "GAIN", "W/R"]
-cw = [52, 34, 42, 56, 62, 50, 34]
+t(tb[0] + 10, tb[1] + 7, "PER-STRATEGY PERFORMANCE  (BACKTEST 1,875 TRADES)", f(8), MUT)
+cols = ["STRATEGY", "TRADES", "WINS", "LOSSES", "NET P/L", "PIPS", "ROI"]
+cw = [80, 42, 38, 46, 62, 44, 46]
 cx = tb[0] + 10
 for i, c in enumerate(cols):
     t(cx, tb[1] + 26, c, f(7, False), MUT)
     cx += cw[i]
 d.line([tb[0] + 8, tb[1] + 39, tb[2] - 8, tb[1] + 39], fill=EDGE_S, width=1)
-data = [("12.04", "0.04", "4", "$15.61", "-$62.44", "-8.06%", "75%", RED),
-        ("12.03", "0.08", "8", "$54.19", "+$33.55", "+4.53%", "75%", GREEN),
-        ("12.02", "0.06", "6", "-$32.34", "-$14.02", "-1.86%", "67%", RED),
-        ("12.01", "0.07", "7", "+$4.92", "+$34.42", "+4.78%", "100%", GREEN),
-        ("11.30", "0.10", "10", "-$2.32", "-$23.22", "-3.12%", "80%", RED),
-        ("11.29", "0.01", "1", "+$10.15", "+$10.15", "+1.38%", "100%", GREEN),
-        ("11.27", "0.03", "3", "+$17.51", "+$52.52", "+7.71%", "100%", GREEN),
-        ("11.26", "0.19", "10", "+$6.03", "+$60.35", "+9.72%", "80%", GREEN),
-        ("11.25", "0.04", "4", "-$2.15", "-$8.61", "-1.37%", "50%", RED),
-        ("11.20", "0.10", "1", "-$2.21", "-$2.21", "-0.35%", "0%", RED)]
+data = [("S1 D1 HEAVY", "412", "318", "94", "+$612.40", "612", "+29.1%", GREEN),
+        ("S2 D1 MID", "268", "205", "63", "+$341.18", "341", "+16.2%", GREEN),
+        ("S3 D1 FAST", "231", "172", "59", "+$208.66", "209", "+9.9%", GREEN),
+        ("S4 H4 BREAKOUT", "304", "241", "63", "+$402.77", "403", "+19.2%", GREEN),
+        ("S5 H1 WIDE", "189", "139", "50", "+$164.32", "164", "+7.8%", GREEN),
+        ("S6 H1 MID", "176", "131", "45", "+$121.05", "121", "+5.8%", GREEN),
+        ("S7 H1 TIGHT", "122", "88", "34", "+$58.71", "59", "+2.8%", GREEN),
+        ("S8 H1 SCALP", "98", "71", "27", "+$24.18", "24", "+1.2%", GREEN),
+        ("S9 M15 BASE", "75", "57", "18", "+$15.56", "16", "+0.7%", GREEN)]
 for i, r in enumerate(data):
-    yyy = tb[1] + 44 + i * 13
+    yyy = tb[1] + 44 + i * 15
     cx = tb[0] + 10
     for j, v in enumerate(r[:7]):
         col = WHITE if j < 4 else (r[7] if j >= 4 else WHITE)
-        t(cx, yyy, v, f(6, j == 0), col)
+        t(cx, yyy, v, f(7, j == 0), col)
         cx += cw[j]
-d.line([tb[0] + 8, tb[1] + 174, tb[2] - 8, tb[1] + 174], fill=EDGE_S, width=1)
-tot = ["TOTAL", "0.72", "54", "+$1.49", "+$80.49", "+12.75%", "78%"]
+d.line([tb[0] + 8, tb[1] + 182, tb[2] - 8, tb[1] + 182], fill=EDGE_S, width=1)
+tot = ["TOTAL", "1,875", "1,431", "444", "+$1,948.83", "1,948", "+97.4%"]
 cx = tb[0] + 10
 for j, v in enumerate(tot):
-    t(cx, tb[1] + 179, v, f(8), GREEN if j >= 5 else TXT)
+    t(cx, tb[1] + 186, v, f(8), GREEN if j >= 4 else TXT)
     cx += cw[j]
 
 # summary card
@@ -188,46 +187,49 @@ for i, (k, v, c) in enumerate(sm):
     else:
         t(sb[2] - 8, yyy, v, f(7), c, "ra")
 
-# third card = the ORIGINAL PROFIT ANALYSER block
+# third card = the ORIGINAL PROFIT ANALYSER (per-day rows)
 pb = (sb[2] + 10, py0 + 34, px1 - 10, py1 - 10)
 card(pb, 6, (9, 17, 28), (7, 14, 24), EDGE_S)
 t(pb[0] + 10, pb[1] + 6, "PROFIT ANALYSER", f(8), MUT)
-t(pb[2] - 8, pb[1] + 6, "ALL TIME  +$80.49 (+12.75%)", f(7), GREEN, "ra")
-
-# 10-day strip
-k10 = [("10D NET", "+$80.49", GREEN), ("10D TRADES", "54", TXT), ("10D $/TRADE", "+$1.49", GREEN),
-       ("10D W/R", "78%", TXT), ("10D LOT", "0.72", TXT)]
-cw10 = (pb[2] - pb[0] - 20) // 5
-for i, (k, v, c) in enumerate(k10):
-    bx = pb[0] + 10 + i * cw10
-    U.rrect(img, (bx, pb[1] + 20, bx + cw10 - 4, pb[1] + 46), 3, (12, 22, 36), (9, 16, 26), EDGE_S, 1, gloss=False)
-    t(bx + 5, pb[1] + 24, k, f(6, False), MUT)
-    t(bx + 5, pb[1] + 33, v, f(8), c)
-
-# wins / losses boxes
-for i, (k, v, c) in enumerate([("WINS", "42", GREEN), ("LOSSES", "12", RED)]):
-    bx = pb[0] + 10 + i * ((pb[2] - pb[0] - 20) // 2 + 2)
-    w = (pb[2] - pb[0] - 24) // 2
-    U.rrect(img, (bx, pb[1] + 52, bx + w, pb[1] + 78), 3, (12, 22, 36), (9, 16, 26), c, 1, gloss=False)
-    t(bx + 6, pb[1] + 56, k, f(6, False), MUT)
-    t(bx + w - 6, pb[1] + 60, v, f(11), c, "ra")
-
-# win rate / max dd bars
-for i, (k, v, pct, c) in enumerate([("WIN RATE", "77.8%", 0.778, GREEN), ("MAX DD", "-$66.02", 0.52, RED)]):
-    yy = pb[1] + 86 + i * 26
-    t(pb[0] + 10, yy, k, f(6, False), MUT)
-    t(pb[2] - 8, yy, v, f(8), c, "ra")
-    bar(pb[0] + 10, yy + 11, pb[2] - pb[0] - 20, pct, c)
-
-# net + trades
-t(pb[0] + 10, pb[2] and pb[1] + 140, "NET", f(6, False), MUT)
-t(pb[0] + 40, pb[1] + 137, "+$80.49", f(10), GREEN)
-t(pb[0] + 150, pb[1] + 140, "TRADES", f(6, False), MUT)
-t(pb[0] + 192, pb[1] + 137, "54", f(10), TXT)
-d.line([pb[0] + 8, pb[1] + 156, pb[2] - 8, pb[1] + 156], fill=EDGE_S, width=1)
-t(pb[0] + 10, pb[1] + 161, "SD GAIN +12.75%", f(6, False), MUT)
-t(pb[0] + 118, pb[1] + 161, "W/L 42/12", f(6, False), MUT)
-t(pb[2] - 8, pb[1] + 173, "SHOWING 1D OF 10 DAYS", f(6, False), CYAN, "ra")
+t(pb[2] - 8, pb[1] + 6, "ALL TIME +$80.49", f(7), GREEN, "ra")
+dcols = ["DATE", "LOT", "TRADES", "PROFIT", "GAIN", "W/R"]
+dcw   = [42, 32, 46, 62, 52, 32]
+cx = pb[0] + 10
+for i, c in enumerate(dcols):
+    t(cx, pb[1] + 20, c, f(6, False), MUT)
+    cx += dcw[i]
+d.line([pb[0] + 8, pb[1] + 31, pb[2] - 8, pb[1] + 31], fill=EDGE_S, width=1)
+days = [("12.04", "0.04", "4", "-$62.44", "-8.06%", "75%", RED),
+        ("12.03", "0.08", "8", "+$33.55", "+4.53%", "75%", GREEN),
+        ("12.02", "0.06", "6", "-$14.02", "-1.86%", "67%", RED),
+        ("12.01", "0.07", "7", "+$34.42", "+4.78%", "100%", GREEN),
+        ("11.30", "0.10", "10", "-$23.22", "-3.12%", "80%", RED),
+        ("11.29", "0.01", "1", "+$10.15", "+1.38%", "100%", GREEN),
+        ("11.27", "0.03", "3", "+$52.52", "+7.71%", "100%", GREEN),
+        ("11.26", "0.19", "10", "+$60.35", "+9.72%", "80%", GREEN),
+        ("11.25", "0.04", "4", "-$8.61", "-1.37%", "50%", RED),
+        ("11.20", "0.10", "1", "-$2.21", "-0.35%", "0%", RED)]
+for i, r in enumerate(days):
+    yy = pb[1] + 36 + i * 13
+    cx = pb[0] + 10
+    for j, v in enumerate(r[:6]):
+        col = r[6] if j >= 3 else (WHITE if j != 3 else TXT)
+        t(cx, yy, v, f(6, j == 0), col)
+        cx += dcw[j]
+d.line([pb[0] + 8, pb[1] + 170, pb[2] - 8, pb[1] + 170], fill=EDGE_S, width=1)
+tot_r = ["TOTAL", "0.72", "54", "+$80.49", "+12.75%", "78%"]
+cx = pb[0] + 10
+for j, v in enumerate(tot_r):
+    t(cx, pb[1] + 174, v, f(7), GREEN if j >= 3 else TXT)
+    cx += dcw[j]
+# footer facts
+for i, (k, v) in enumerate([("10D NET", "+$80.49"), ("10D W/R", "78%"), ("WINS", "42"), ("LOSSES", "12")]):
+    bx = pb[0] + 10 + i * ((pb[2] - pb[0] - 20) // 4)
+    t(bx, pb[1] + 188, k, f(5, False), MUT)
+    t(bx, pb[1] + 196, v, f(7), GREEN if i < 2 else (GREEN if i == 2 else RED))
+d.line([pb[0] + 8, pb[1] + 208, pb[2] - 8, pb[1] + 208], fill=EDGE_S, width=1)
+t(pb[0] + 10, pb[1] + 212, "SD GAIN +12.75%   ·   W/L 42/12", f(6, False), MUT)
+t(pb[2] - 8, pb[1] + 212, "SHOWING 10 OF 10 DAYS", f(6, False), CYAN, "ra")
 
 # countdown card (top-right, above analyser)
 cdb = (px1 - 118, py0 - 4, px1, py0 + 30)
