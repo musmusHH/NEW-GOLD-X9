@@ -5,10 +5,10 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "5.58"
+#property version   "5.59"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
-#property description "Z9 DZ-Trader PRO - BUILD 5.58: the top strip is forced on (buttons can never disappear), plain-function buttons"
+#property description "Z9 DZ-Trader PRO - BUILD 5.59: strip rebuilt - two clean rows, 40 px buttons with labels that never clip"
 
 //--- Enums
 enum ENUM_LOT_SIZING
@@ -580,7 +580,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v5.58  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v5.59  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -630,7 +630,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v5.58 Initialized.");
+   Print("Z9 DZ-Trader PRO v5.59 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2442,7 +2442,7 @@ string TilePx(double v)
 //+------------------------------------------------------------------+
 void TopStripButton(string id, string lbl, int idx, int x0, int y0, color bgc, color fg, color bdc)
   {
-   CreateOrUpdateButtonEx(GUI_PREFIX + id, lbl, x0 + idx * 42, y0, 38, 22, bgc, fg, bdc, 6);
+   CreateOrUpdateButtonEx(GUI_PREFIX + id, lbl, x0 + idx * 42, y0, 40, 22, bgc, fg, bdc, 6);
   }
 
 void RenderTopStrip()
@@ -2452,13 +2452,16 @@ void RenderTopStrip()
 
    CreateOrUpdateRect(GUI_TOP_PREFIX + "Bg", x, y, w, h, InpPanelBgColor, CLR_BORDER);
    CreateOrUpdateRect(GUI_TOP_PREFIX + "Accent", x, y, w, 2, CLR_CYAN, CLR_CYAN);
-   CreateOrUpdateText(GUI_TOP_PREFIX + "Brand", "Z9 DZ-Trader PRO", x + 12, y + 6, C'233,196,106', 9, true, "Segoe UI");
-   CreateOrUpdateText(GUI_TOP_PREFIX + "Sub", "AMAZIGH GOLD ENGINE", x + 12, y + 22, InpPanelMutedColor, 6, false, "Segoe UI");
+   CreateOrUpdateText(GUI_TOP_PREFIX + "Brand", "Z9 DZ-Trader PRO", x + 10, y + 5, C'233,196,106', 9, true, "Segoe UI");
+   if(w >= 470)
+      CreateOrUpdateText(GUI_TOP_PREFIX + "Sub", "AMAZIGH GOLD ENGINE", x + 10, y + 20, InpPanelMutedColor, 6, false, "Segoe UI");
+   else
+      ObjectDelete(0, GUI_TOP_PREFIX + "Sub");
 
    //--- clock: date in white, time in gold (same language as the HUD)
-   int cx = x + 196;
-   CreateOrUpdateText(GUI_TOP_PREFIX + "Date", TimeToString(TimeCurrent(), TIME_DATE), cx, y + 7, C'255,255,255', 8, true, "Consolas");
-   CreateOrUpdateText(GUI_TOP_PREFIX + "Time", TimeToString(TimeCurrent(), TIME_SECONDS), cx, y + 18, C'233,196,106', 11, true, "Consolas");
+   int cx = x + 150;
+   CreateOrUpdateText(GUI_TOP_PREFIX + "Date", TimeToString(TimeCurrent(), TIME_DATE), cx, y + 4, C'255,255,255', 7, true, "Consolas");
+   CreateOrUpdateText(GUI_TOP_PREFIX + "Time", TimeToString(TimeCurrent(), TIME_SECONDS), cx, y + 14, C'233,196,106', 10, true, "Consolas");
 
    //--- session + spread chips
    string sess = "ASIA";
@@ -2466,8 +2469,8 @@ void RenderTopStrip()
    if(hh >= 7  && hh < 12) sess = "LONDON";
    if(hh >= 12 && hh < 16) sess = "LONDON/NY";
    if(hh >= 16 && hh < 21) sess = "NEW YORK";
-   CreateOrUpdateText(GUI_TOP_PREFIX + "Sess", sess, cx + 108, y + 8, InpPanelTextColor, 8, true, "Segoe UI");
-   CreateOrUpdateText(GUI_TOP_PREFIX + "Sprd", StringFormat("SPREAD %d", (int)SymbolInfoInteger(_Symbol, SYMBOL_SPREAD)), cx + 108, y + 22, InpPanelMutedColor, 7, false, "Consolas");
+   CreateOrUpdateText(GUI_TOP_PREFIX + "Sess", sess, cx + 96, y + 5, InpPanelTextColor, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_TOP_PREFIX + "Sprd", StringFormat("SPR %d", (int)SymbolInfoInteger(_Symbol, SYMBOL_SPREAD)), cx + 96, y + 18, InpPanelMutedColor, 6, false, "Consolas");
 
    //--- chart controls, docked at the right end of the strip
    int bw = 24, bh = 20, gap = 4;
@@ -2475,11 +2478,11 @@ void RenderTopStrip()
    if(InpUseImageSkin)
      {
       //--- BUILD 5.51 (concept C): round icon buttons
-      SkinImage(GUI_TOP_PREFIX + "BtnZoomOut", bx,       y + 8, 26, 26, SkinPath("nav_out.bmp"));
-      SkinImage(GUI_TOP_PREFIX + "BtnZoomIn",  bx + 28,  y + 8, 26, 26, SkinPath("nav_in.bmp"));
-      SkinImage(GUI_TOP_PREFIX + "BtnBack",    bx + 56,  y + 8, 26, 26, SkinPath("nav_prev.bmp"));
-      SkinImage(GUI_TOP_PREFIX + "BtnFwd",     bx + 84,  y + 8, 26, 26, SkinPath("nav_next.bmp"));
-      SkinImage(GUI_TOP_PREFIX + "BtnCenter",  bx + 112, y + 8, 26, 26, SkinPath("nav_home.bmp"));
+      SkinImage(GUI_TOP_PREFIX + "BtnZoomOut", bx,       y + 6, 26, 26, SkinPath("nav_out.bmp"));
+      SkinImage(GUI_TOP_PREFIX + "BtnZoomIn",  bx + 28,  y + 6, 26, 26, SkinPath("nav_in.bmp"));
+      SkinImage(GUI_TOP_PREFIX + "BtnBack",    bx + 56,  y + 6, 26, 26, SkinPath("nav_prev.bmp"));
+      SkinImage(GUI_TOP_PREFIX + "BtnFwd",     bx + 84,  y + 6, 26, 26, SkinPath("nav_next.bmp"));
+      SkinImage(GUI_TOP_PREFIX + "BtnCenter",  bx + 112, y + 6, 26, 26, SkinPath("nav_home.bmp"));
      }
    else
      {
@@ -2495,7 +2498,7 @@ void RenderTopStrip()
    //--- GUI_PREFIX namespace, so the existing click handlers keep working.
    if(h >= 70)
      {
-      int ob_y  = y + h - 22 - 6;
+      int ob_y  = y + h - 22 - 5;
       int ob_x  = x + 8;
       string pause_lbl = m_user_paused ? "RESUME" : "PAUSE";
       color  pause_fg  = m_user_paused ? CLR_POSITIVE : CLR_WARNING;
@@ -2506,15 +2509,15 @@ void RenderTopStrip()
 
       TopStripButton("BtnPause",      pause_lbl,  0, ob_x, ob_y, CLR_BTN_BG, pause_fg, CLR_BTN_BORDER);
       TopStripButton("BtnLevels",     "LVLS",     1, ob_x, ob_y, CLR_BTN_BG, (m_show_swing_lines ? CLR_CYAN : InpPanelMutedColor), CLR_BTN_BORDER);
-      TopStripButton("BtnCloseBuys",  "CLS BUY",  2, ob_x, ob_y, CLR_BTN_BG, CLR_BUY_BTN_FG, CLR_BTN_BORDER);
-      TopStripButton("BtnCloseSells", "CLS SELL", 3, ob_x, ob_y, CLR_BTN_BG, CLR_SELL_BTN_FG, CLR_BTN_BORDER);
-      TopStripButton("BtnDelPend",    "DEL PEND", 4, ob_x, ob_y, CLR_BTN_BG, CLR_WARNING, CLR_BTN_BORDER);
-      TopStripButton("BtnCloseAll",   "CLOSE ALL",5, ob_x, ob_y, CLR_BTN_RED, CLR_BTN_RED_FG, CLR_BTN_RED_BD);
-      TopStripButton("BtnBEAll",      "BE ALL",   6, ob_x, ob_y, CLR_BTN_BG, CLR_CYAN, CLR_BTN_BORDER);
+      TopStripButton("BtnCloseBuys",  "BUY",      2, ob_x, ob_y, CLR_BTN_BG, CLR_BUY_BTN_FG, CLR_BTN_BORDER);
+      TopStripButton("BtnCloseSells", "SELL",     3, ob_x, ob_y, CLR_BTN_BG, CLR_SELL_BTN_FG, CLR_BTN_BORDER);
+      TopStripButton("BtnDelPend",    "PEND",     4, ob_x, ob_y, CLR_BTN_BG, CLR_WARNING, CLR_BTN_BORDER);
+      TopStripButton("BtnCloseAll",   "ALL",      5, ob_x, ob_y, CLR_BTN_RED, CLR_BTN_RED_FG, CLR_BTN_RED_BD);
+      TopStripButton("BtnBEAll",      "BE",       6, ob_x, ob_y, CLR_BTN_BG, CLR_CYAN, CLR_BTN_BORDER);
       TopStripButton("BtnTrailAll",   "TRAIL",    7, ob_x, ob_y, CLR_BTN_BG, CLR_LIME, CLR_BTN_BORDER);
-      TopStripButton("BtnResetHalt",  (is_halted ? "RESET HALT" : "RESET"), 8, ob_x, ob_y, reset_bg2, reset_fg2, reset_bd2);
+      TopStripButton("BtnResetHalt",  "RESET",    8, ob_x, ob_y, reset_bg2, reset_fg2, reset_bd2);
       TopStripButton("BtnSaveReport", "SAVE",     9, ob_x, ob_y, CLR_BTN_BG, CLR_WARNING, C'120,86,10');
-      TopStripButton("BtnRefresh",    "REFRESH", 10, ob_x, ob_y, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER);
+      TopStripButton("BtnRefresh",    "REFR",    10, ob_x, ob_y, CLR_BTN_BG, InpPanelTextColor, CLR_BTN_BORDER);
      }
    else
      {
@@ -2617,7 +2620,7 @@ void LayoutRecalc()
    int pw = PA_PANEL_W;
    int px = cw - pw;
    //--- BUILD 5.48: the top strip closes the square frame around the chart
-   m_lay_top_h = InpShowTopStrip ? InpTopStripH : 0;
+   m_lay_top_h = InpShowTopStrip ? (int)MathMax(78, (double)InpTopStripH) : 0;   // BUILD 5.59: room for both rows
    int pa_top  = InpPaPanelY;   // BUILD 5.56: the taller strip must not shorten the analyser
    //--- BUILD 5.39: if the right-hand column would be too tight for the seven
    //--- analyser columns, the equity card switches to its 415 px skin so the
@@ -3235,7 +3238,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.58", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 5.59", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
