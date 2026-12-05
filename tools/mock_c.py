@@ -187,22 +187,27 @@ for i, g in enumerate(["clock", "cal", "plus", "expand", "gear", "power"]):
 
 card((CX0, 58, CX1, 392), r=10, top=(15, 20, 31), bot=(12, 16, 26))
 seed = 12345
-px, py = CX0 + 16, 240
+py = 250
 candles = []
-for i in range(46):
+for i in range(58):
     seed = (seed * 1103515245 + 12345) % 2147483648
     o = py
-    c = py + ((seed >> 16) % 26) - 13
-    hi = min(o, c) - (seed % 8)
-    lo = max(o, c) + (seed % 8)
+    c = py + ((seed >> 16) % 34) - 17
+    hi = min(o, c) - ((seed >> 8) % 12)
+    lo = max(o, c) + ((seed >> 4) % 12)
     candles.append((o, c, hi, lo))
-    py = c
+    py = max(120, min(340, c))
+# grid
+for gy in range(110, 380, 54):
+    d.line([(CX0 + 12, gy), (CX1 - 12, gy)], fill=(38, 48, 66, 170), width=1)
+for gx in range(CX0 + 20, CX1 - 12, 62):
+    d.line([(gx, 100), (gx, 382)], fill=(30, 38, 54, 150), width=1)
 for i, (o, c, hi, lo) in enumerate(candles):
-    x = CX0 + 20 + i * 10
+    x = CX0 + 20 + i * 8
     col = (34, 197, 94) if c <= o else (239, 68, 68)
-    d.line([(x + 4, hi), (x + 4, lo)], fill=col + (220,), width=1)
-    d.rectangle([x, min(o, c), x + 8, max(o, c) + 1], fill=col + (235,))
-d.line([(CX0 + 20, 240), (CX1 - 20, 240)], fill=(90, 104, 128, 90), width=1)
+    d.line([(x + 3, hi), (x + 3, lo)], fill=col + (230,), width=1)
+    d.rectangle([x, min(o, c), x + 6, max(o, c) + 1], fill=col + (245,))
+d.line([(CX0 + 20, candles[-1][1]), (CX1 - 20, candles[-1][1])], fill=(34, 211, 238, 120), width=1)
 txt(CX0 + 20, 366, "MT4 CHART · LIVE", f(8), (90, 104, 128))
 
 card((CX0, 398, CX1, 645), r=10)
