@@ -360,7 +360,7 @@ for i in range(len(T)):
     oline((bx, by, bx + tw, by + th), (46, 132, 178), 6)
     oline((mx0 + 10, my0 + 34, mx1 - 10, my1 - 10), (18, 40, 62), 8)
 
-glow = edge.filter(ImageFilter.GaussianBlur(3.5))
-glow = ImageChops.add(glow, edge.filter(ImageFilter.GaussianBlur(9.0)))
-out = ImageChops.add(img, glow)
+glow = edge.filter(ImageFilter.GaussianBlur(1.4))
+glow = ImageChops.add(glow, edge.filter(ImageFilter.GaussianBlur(3.2)))
+out = ImageChops.add(img, glow, scale=2.2)
 out.save("Z9_V6_MOCK_1362x653.png")
