@@ -79,7 +79,7 @@ rows = [("BALANCE", "$2,148.83", CYAN), ("EQUITY", "$2,152.40", CYAN),
         ("FLOATING", "+$3.57", GREEN), ("TODAY", "+$129.96", GREEN)]
 ry = ly0 + 90
 for i, (lab, val, col) in enumerate(rows):
-    cy = ry + i * 24
+    cy = ry + i * 22
     gc = GOLD if i < 2 else col
     if i == 0:   # coins
         for k, off in enumerate((0, 5)):
@@ -95,27 +95,32 @@ for i, (lab, val, col) in enumerate(rows):
     t(lx1 - 16, cy + 2, val, f(13), col, "ra")
 
 # risk box
-rb = (lx0 + 12, ly0 + 196, lx1 - 12, ly0 + 252)
+rb = (lx0 + 12, ly0 + 186, lx1 - 12, ly0 + 240)
 card(rb, 6, (9, 17, 28), (7, 14, 24), EDGE_S)
 t(rb[0] + 10, rb[1] + 7, "RISK & PERFORMANCE", f(9), MUT)
 risk = [("RISK MODE", "ATR %"), ("RISK PER TRADE", "1.00%"), ("MAX DRAWDOWN", "10.00%"),
         ("DAILY LOSS LIMIT", "5.00%"), ("PF", "1.31"), ("TRADES", "1,875")]
 for i, (k, v) in enumerate(risk):
     cx = rb[0] + 10 + (i % 2) * 196
-    cyy = rb[1] + 22 + (i // 2) * 15
+    cyy = rb[1] + 19 + (i // 2) * 14
     t(cx, cyy, k, f(7, False), MUT)
     t(cx + 182, cyy, v, f(8), TXT, "ra")
 
-# order control
-oc_y = ly1 - 42
-d.line([lx0 + 12, oc_y - 3, lx1 - 12, oc_y - 3], fill=EDGE_S, width=1)
-t(lx0 + 12, oc_y + 1, "ORDER CONTROL", f(6, False), MUT)
-btns = [("BUY", GOLD), ("SELL", GOLD), ("CLOSE ALL", GOLD_D), ("PAUSE", GOLD_D), ("SET", GOLD_D)]
-bw = (lx1 - lx0 - 24 - 4 * 6) // 5
-for i, (lab, bc) in enumerate(btns):
-    bx = lx0 + 12 + i * (bw + 6)
-    U.rrect(img, (bx, oc_y + 12, bx + bw, oc_y + 36), 5, (16, 26, 40), (11, 19, 30), bc, 1, gloss=False)
-    t(bx + bw // 2, oc_y + 24, lab, f(8), bc, "mm")
+# order control — ORIGINAL EA functions, BUY/SELL removed (no manual trading)
+oc_y = ly1 - 50
+d.line([lx0 + 12, oc_y - 2, lx1 - 12, oc_y - 2], fill=EDGE_S, width=1)
+t(lx0 + 12, oc_y + 2, "ORDER CONTROL", f(6, False), MUT)
+t(lx1 - 12, oc_y + 2, "11 ORIGINAL ACTIONS", f(6, False), MUT, "ra")
+OPS = [("PAUSE", GOLD), ("LVLS", GOLD), ("CLS BUY", GREEN), ("CLS SELL", RED),
+       ("DEL PEND", GOLD_D), ("CLS ALL", GOLD_D), ("RE ALL", GOLD_D), ("TRAIL", CYAN),
+       ("RESET", GOLD_D), ("SAVE", GOLD_D), ("RFRSH", GOLD_D)]
+bw = (lx1 - lx0 - 24 - 5 * 5) // 6
+for i, (lab, bc) in enumerate(OPS):
+    row, col = (0, i) if i < 6 else (1, i - 6)
+    bx = lx0 + 12 + col * (bw + 5)
+    by = oc_y + 12 + row * 22
+    U.rrect(img, (bx, by, bx + bw, by + 19), 4, (16, 26, 40), (11, 19, 30), bc, 1, gloss=False)
+    t(bx + bw // 2, by + 10, lab, f(6), bc, "mm")
 
 # ------------------------------------------------------------------ analyser
 px0, py0, px1, py1 = PA
