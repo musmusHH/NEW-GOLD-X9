@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "6.19"
+#property version   "6.20"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
 #property description "Z9 DZ-Trader PRO - BUILD 6.03: V6 vector-only rendering, analyser rows refit, equity fills row 2 — analyser row 1 right, equity row 2 left, matrix row 2 right, strip retired"
@@ -617,7 +617,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v6.19  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v6.20  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -667,7 +667,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v6.19 Initialized.");
+   Print("Z9 DZ-Trader PRO v6.20 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -2570,8 +2570,8 @@ void RenderV6Analyser()
 
    //--- 6.19a: cover the legacy "CLOSED EQ / HWM" legend of the equity card
    int eqx = m_lay_eq_x, eqy = m_lay_eq_y;
-   CreateOrUpdateRect(GUI_EQ_PREFIX + "V6Cov", eqx + 4, eqy + 18, 190, 18, V6_CARD, V6_CARD);
-   CreateOrUpdateText(GUI_EQ_PREFIX + "V6Leg", "CLOSED EQ", eqx + 10, eqy + 22, V6_CYAN, 6, true, "Segoe UI");
+   CreateOrUpdateRect(GUI_EQ_PREFIX + "V6Cov", eqx + 4, eqy + 26, 200, 24, V6_CARD, V6_CARD);
+   CreateOrUpdateText(GUI_EQ_PREFIX + "V6Leg", "CLOSED TRADES", eqx + 10, eqy + 31, V6_CYAN, 6, true, "Segoe UI");
 
    //--- 6.19b: the countdown lives in the analyser header, never over a panel
    ObjectsDeleteAll(0, "Z9DZ_CD_");
@@ -2580,7 +2580,7 @@ void RenderV6Analyser()
    if(rem < 0) rem = 0;
    CreateOrUpdateText(GUI_PA_PREFIX + "V6Cd",
                       StringFormat("%s  %02d:%02d", TFToString((ENUM_TIMEFRAMES)Period()), rem / 60, rem % 60),
-                      ax + aw - 14, ay + 22, V6_CYAN, 8, true, "Consolas");
+                      ax + 300, ay + 22, V6_CYAN, 7, true, "Consolas");
 
    int colw = (aw - 36) / 3;
 
@@ -3570,7 +3570,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.19", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.20", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
