@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "6.13"
+#property version   "6.14"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
 #property description "Z9 DZ-Trader PRO - BUILD 6.03: V6 vector-only rendering, analyser rows refit, equity fills row 2 — analyser row 1 right, equity row 2 left, matrix row 2 right, strip retired"
@@ -617,7 +617,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v6.13  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v6.14  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -667,7 +667,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v6.13 Initialized.");
+   Print("Z9 DZ-Trader PRO v6.14 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -713,7 +713,7 @@ void OnTimer()
       if(InpShowProfitPanel)  RenderProfitAnalyserPanel();
       if(InpShowEquityPanel)  RenderEquityCurvePanel();
       RenderTopStrip();
-      if(InpThemeV6) { RenderV6Buttons(); RenderV6Analyser(); }
+      if(InpThemeV6) { RenderV6Buttons(); }
       ChartRedraw(0);
      }
 
@@ -807,8 +807,8 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
          if(InpShowEquityPanel)
             RenderEquityCurvePanel();
          RenderTopStrip();
-         if(InpThemeV6) { RenderV6Buttons(); RenderV6Analyser(); }
-      if(InpThemeV6) { RenderV6Buttons(); RenderV6Analyser(); }
+         if(InpThemeV6) { RenderV6Buttons(); }
+      if(InpThemeV6) { RenderV6Buttons(); }
          RenderCandleCountdown();
          ChartRedraw(0);
         }
@@ -3542,7 +3542,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.13", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.14", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
@@ -4790,7 +4790,7 @@ void BuildPeriodStats(bool force)
 //+------------------------------------------------------------------+
 void RenderProfitAnalyserPanel()
   {
-   if(InpThemeV6) return;   // BUILD 6.13: V6 draws RenderV6Analyser()
+   // BUILD 6.14: legacy analyser restored - it owns the card frame
    BuildDailyProfitStats(false);
 
    int chart_w = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
