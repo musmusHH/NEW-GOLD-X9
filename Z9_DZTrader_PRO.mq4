@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Z9 DZ-Trader PRO"
 #property link      "https://example.com"
-#property version   "6.12"
+#property version   "6.13"
 #property strict
 #property description "Z9 DZ-Trader PRO - Multi-Strategy Breakout EA for MetaTrader 4"
 #property description "Z9 DZ-Trader PRO - BUILD 6.03: V6 vector-only rendering, analyser rows refit, equity fills row 2 — analyser row 1 right, equity row 2 left, matrix row 2 right, strip retired"
@@ -617,7 +617,7 @@ int OnInit()
       Print("Z9: execution buttons live in the top strip -> InpShowTopStrip=true, InpTopStripH=78 (preset overridden).");
      }
    NormaliseSkinFolder();
-   Print("Z9 DZ-Trader PRO v6.12  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
+   Print("Z9 DZ-Trader PRO v6.13  skin folder -> ", TerminalInfoString(TERMINAL_DATA_PATH),
          "\\MQL4\\Images\\", m_skin_dir, "*", InpSkinExt,
          (InpUseImageSkin ? "   [IMAGE SKIN ON]" : "   [vector UI - set InpUseImageSkin=true]"));
    m_gv_prefix        = StringFormat("Z9DZ_%d_%s_%d_", AccountNumber(), Symbol(), InpMagicNumber);
@@ -667,7 +667,7 @@ int OnInit()
    else
       Print("Z9 DZ-Trader PRO image skin OFF - vector HUD in use. Copy assets/ui to MQL4\\Images\\Z9_DZTrader_PRO and set InpUseImageSkin=true.");
 
-   Print("Z9 DZ-Trader PRO v6.12 Initialized.");
+   Print("Z9 DZ-Trader PRO v6.13 Initialized.");
    return(INIT_SUCCEEDED);
   }
 
@@ -713,7 +713,7 @@ void OnTimer()
       if(InpShowProfitPanel)  RenderProfitAnalyserPanel();
       if(InpShowEquityPanel)  RenderEquityCurvePanel();
       RenderTopStrip();
-      if(InpThemeV6) RenderV6Buttons();
+      if(InpThemeV6) { RenderV6Buttons(); RenderV6Analyser(); }
       ChartRedraw(0);
      }
 
@@ -807,8 +807,8 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
          if(InpShowEquityPanel)
             RenderEquityCurvePanel();
          RenderTopStrip();
-         if(InpThemeV6) RenderV6Buttons();
-      if(InpThemeV6) RenderV6Buttons();
+         if(InpThemeV6) { RenderV6Buttons(); RenderV6Analyser(); }
+      if(InpThemeV6) { RenderV6Buttons(); RenderV6Analyser(); }
          RenderCandleCountdown();
          ChartRedraw(0);
         }
@@ -2527,6 +2527,119 @@ void V6FirstClean()
 //| BUILD 6.07: the 11 original actions, drawn straight into the      |
 //| left panel. No strip, no guards, same object names -> same clicks.|
 //+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
+//| BUILD 6.13: the V6 analyser — three real blocks                   |
+//|   left   : the nine strategies with live state + P/L              |
+//|   middle : performance summary computed from account history      |
+//|   right  : the last ten trading days (the original PA table)      |
+//+------------------------------------------------------------------+
+void RenderV6Analyser()
+  {
+   int ax = m_lay_pa_x, ay = m_lay_pa_y, aw = m_lay_pa_w, ah = m_lay_pa_h;
+   if(aw < 300 || ah < 120) return;
+
+   CreateOrUpdateRect(GUI_PA_PREFIX + "V6Bg", ax, ay, aw, ah, V6_CARD, V6_EDGE);
+   CreateOrUpdateRect(GUI_PA_PREFIX + "V6Acc", ax, ay, aw, 2, V6_PURPLE, V6_PURPLE);
+   CreateOrUpdateText(GUI_PA_PREFIX + "V6Ttl", "PROFIT ANALYSER", ax + 14, ay + 8, V6_TXT, 9, true, "Segoe UI");
+
+   //--- summary from closed history
+   double sum_net = 0.0, sum_win = 0.0, sum_loss = 0.0;
+   int    cnt_win = 0, cnt_loss = 0;
+   datetime cutoff = TimeCurrent() - 30 * 86400;
+   for(int h = OrdersHistoryTotal() - 1; h >= 0; h--)
+     {
+      if(!OrderSelect(h, SELECT_BY_POS, MODE_HISTORY)) continue;
+      if(OrderType() != OP_BUY && OrderType() != OP_SELL) continue;
+      if(OrderCloseTime() < cutoff) continue;
+      double pr = OrderProfit() + OrderSwap() + OrderCommission();
+      sum_net += pr;
+      if(pr >= 0.0) { sum_win += pr;  cnt_win++; }
+      else          { sum_loss += MathAbs(pr); cnt_loss++; }
+     }
+   double pf = (sum_loss > 0.0 ? sum_win / sum_loss : 0.0);
+   double wr = ((cnt_win + cnt_loss) > 0 ? 100.0 * cnt_win / (cnt_win + cnt_loss) : 0.0);
+   CreateOrUpdateText(GUI_PA_PREFIX + "V6All",
+                      StringFormat("30D NET %s$%.2f   ·   PF %.2f   ·   WR %.1f%%",
+                                   (sum_net >= 0 ? "+" : "-"), MathAbs(sum_net), pf, wr),
+                      ax + aw - 14, ay + 9, (sum_net >= 0 ? V6_GREEN : V6_RED), 8, true, "Consolas");
+   CreateOrUpdateRect(GUI_PA_PREFIX + "V6Line", ax + 10, ay + 26, aw - 20, 1, V6_EDGE_S, V6_EDGE_S);
+
+   int colw = (aw - 40) / 3;
+
+   //--- block 1: strategies
+   int bx = ax + 12, by = ay + 34;
+   CreateOrUpdateText(GUI_PA_PREFIX + "V6H1", "STRATEGY", bx, by, V6_MUT, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "V6H1b", "STATE", bx + 120, by, V6_MUT, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "V6H1c", "P/L", bx + colw - 12, by, V6_MUT, 7, true, "Segoe UI");
+   for(int i = 0; i < 9; i++)
+     {
+      string st = "OFF";
+      color  sc = V6_MUT;
+      double spl = 0.0;
+      GetStrategyLiveStatus(i, st, sc, spl);
+      int yy = by + 16 + i * 15;
+      CreateOrUpdateText(StringFormat("%sV6S%d", GUI_PA_PREFIX, i), m_strategies[i].name, bx, yy, V6_TXT, 7, false, "Segoe UI");
+      CreateOrUpdateText(StringFormat("%sV6T%d", GUI_PA_PREFIX, i), st, bx + 120, yy, sc, 7, true, "Segoe UI");
+      CreateOrUpdateText(StringFormat("%sV6P%d", GUI_PA_PREFIX, i),
+                         StringFormat("%s$%.2f", (spl >= 0 ? "+" : "-"), MathAbs(spl)),
+                         bx + colw - 12, yy, (spl >= 0 ? V6_GREEN : V6_RED), 7, true, "Consolas");
+     }
+
+   //--- block 2: summary
+   int cx = ax + 12 + colw + 8;
+   CreateOrUpdateText(GUI_PA_PREFIX + "V6H2", "SUMMARY", cx, by, V6_MUT, 7, true, "Segoe UI");
+   string sk[6], sv[6];
+   sk[0] = "NET";       sv[0] = StringFormat("%s$%.2f", (sum_net >= 0 ? "+" : "-"), MathAbs(sum_net));
+   sk[1] = "GROSS WIN"; sv[1] = StringFormat("+$%.2f", sum_win);
+   sk[2] = "GROSS LOSS"; sv[2] = StringFormat("-$%.2f", sum_loss);
+   sk[3] = "PROFIT FACTOR"; sv[3] = StringFormat("%.2f", pf);
+   sk[4] = "WIN RATE";  sv[4] = StringFormat("%.1f%%", wr);
+   sk[5] = "TRADES";    sv[5] = IntegerToString(cnt_win + cnt_loss);
+   for(int k = 0; k < 6; k++)
+     {
+      int yy2 = by + 16 + k * 15;
+      CreateOrUpdateText(StringFormat("%sV6K%d", GUI_PA_PREFIX, k), sk[k], cx, yy2, V6_MUT, 7, false, "Segoe UI");
+      color vc = V6_TXT;
+      if(k == 0) vc = (sum_net >= 0 ? V6_GREEN : V6_RED);
+      if(k == 1) vc = V6_GREEN;
+      if(k == 2) vc = V6_RED;
+      CreateOrUpdateText(StringFormat("%sV6V%d", GUI_PA_PREFIX, k), sv[k], cx + colw - 12, yy2, vc, 7, true, "Consolas");
+     }
+
+   //--- block 3: the last ten days (original PA layout)
+   int dx = ax + 12 + 2 * (colw + 8);
+   CreateOrUpdateText(GUI_PA_PREFIX + "V6H3", "DATE", dx, by, V6_MUT, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "V6H3b", "TRADES", dx + 58, by, V6_MUT, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "V6H3c", "PROFIT", dx + 104, by, V6_MUT, 7, true, "Segoe UI");
+   CreateOrUpdateText(GUI_PA_PREFIX + "V6H3d", "W/R", dx + colw - 12, by, V6_MUT, 7, true, "Segoe UI");
+   for(int d = 0; d < 10; d++)
+     {
+      datetime d0 = TimeCurrent() - (d + 1) * 86400;
+      datetime d1 = d0 + 86400;
+      int dn = 0, dw = 0;
+      double dp = 0.0;
+      for(int j = OrdersHistoryTotal() - 1; j >= 0; j--)
+        {
+         if(!OrderSelect(j, SELECT_BY_POS, MODE_HISTORY)) continue;
+         if(OrderType() != OP_BUY && OrderType() != OP_SELL) continue;
+         datetime ct = OrderCloseTime();
+         if(ct < d0 || ct >= d1) continue;
+         double p2 = OrderProfit() + OrderSwap() + OrderCommission();
+         dp += p2; dn++;
+         if(p2 >= 0.0) dw++;
+        }
+      int yy3 = by + 16 + d * 15;
+      CreateOrUpdateText(StringFormat("%sV6D%d", GUI_PA_PREFIX, d), TimeToString(d0, TIME_DATE), dx, yy3, V6_TXT, 7, false, "Consolas");
+      CreateOrUpdateText(StringFormat("%sV6Dn%d", GUI_PA_PREFIX, d), IntegerToString(dn), dx + 58, yy3, V6_TXT, 7, false, "Consolas");
+      CreateOrUpdateText(StringFormat("%sV6Dp%d", GUI_PA_PREFIX, d),
+                         StringFormat("%s$%.2f", (dp >= 0 ? "+" : "-"), MathAbs(dp)),
+                         dx + 104, yy3, (dp >= 0 ? V6_GREEN : V6_RED), 7, true, "Consolas");
+      CreateOrUpdateText(StringFormat("%sV6Dw%d", GUI_PA_PREFIX, d),
+                         (dn > 0 ? IntegerToString((int)(100.0 * dw / dn)) + "%" : "-"),
+                         dx + colw - 12, yy3, V6_MUT, 7, false, "Consolas");
+     }
+  }
+
 void RenderV6Buttons()
   {
    int bx0 = m_lay_top_x;
@@ -3429,7 +3542,7 @@ void RenderHudExtension(int x, int y, int width, int height, bool halted)
       ObjectDelete(0, StringFormat("%sExtD%d", GUI_PREFIX, rz));
      }
 
-   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.12", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
+   CreateOrUpdateTextAnchored(GUI_PREFIX + "ExtBuild", "Z9 DZ-TRADER PRO  |  BUILD 6.13", x + width / 2, y + height - 17, C'96,110,132', 7, false, "Consolas", ANCHOR_CENTER);
   }
 
 //--- trading session label for the account block
@@ -4677,6 +4790,7 @@ void BuildPeriodStats(bool force)
 //+------------------------------------------------------------------+
 void RenderProfitAnalyserPanel()
   {
+   if(InpThemeV6) return;   // BUILD 6.13: V6 draws RenderV6Analyser()
    BuildDailyProfitStats(false);
 
    int chart_w = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
