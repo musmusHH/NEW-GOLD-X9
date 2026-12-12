@@ -549,6 +549,94 @@ string            m_gv_prefix            = "";
 #define CLR_NEON_CORE_VIO  C'236,214,255' // Inner Violet Filament
 
 //+------------------------------------------------------------------+
+//| COMPATIBILITY LAYER (Aurum ring redesign reconstruction)         |
+//| Maps the reconstruction's short alias vocabulary onto the real  |
+//| CLR_* charcoal palette and declares the globals/structs/input   |
+//| the reconstruction engine references.                            |
+//+------------------------------------------------------------------+
+#define BG_BASE         C'16,20,32'
+#define BORDER_DIM      C'58,72,102'
+#define BAND_HDR        C'28,34,50'
+#define BORDER_ACCENT   C'41,98,255'
+#define txt_neon_white  C'232,240,252'
+#define txt_dim         C'145,158,180'
+#define txt_white       C'232,240,252'
+#define txt_up          C'0,235,160'
+#define txt_down        C'255,46,91'
+#define txt_faint       C'145,158,180'
+#define txt_accent_blue C'56,189,248'
+#define CARD_BG         C'28,34,50'
+#define CARD_BORDER     C'58,72,102'
+#define CARD_INACT      C'24,30,45'
+#define BTN_BG          C'32,39,58'
+#define BTN_BORDER      C'0,170,210'
+#define BTN_ACTIVE      C'0,170,210'
+#define ATELIER_H       600
+#define ATELIER_MIN_H   40
+#define AURUM_PATH      "C:\\Users\\DZTrader\\AppData\\Roaming\\MetaQuotes\\Terminal\\50CA3DFB510CC5A8F28B48D1BF2A5702\\MQL4\\Images\\GoldX9_Aurum"
+
+//--- Closed-trade log struct used by the equity curve / report engines
+struct ClosedTrade
+  {
+   long              ticket;
+   datetime          day;
+   double            equity;
+   double            profit;
+   int               magic;
+   string            comment;
+  };
+
+//--- Daily profit row (reconstruction engine uses day/pnl/trades)
+struct DailyRow
+  {
+   long              day;
+   double            pnl;
+   int               trades;
+  };
+
+//--- Reconstruction engine globals (not present in the base file)
+ClosedTrade        m_closes[];
+int                m_closes_n            = 0;
+DailyRow           m_daily_rows[];
+int                m_daily_rows_n        = 0;
+int                m_lay_x               = 0;
+int                m_lay_y               = 0;
+int                m_lay_w               = 0;
+int                m_lay_eqx             = 0;
+int                m_lay_eqw             = 0;
+int                m_lay_px              = 0;
+int                m_lay_pw              = 0;
+int                m_panel_h             = 600;
+double             m_swap_total          = 0.0;
+double             m_comm_total          = 0.0;
+double             m_today_pnl           = 0.0;
+double             m_today_start_equity  = 0.0;
+double             m_period_wk_pnl       = 0.0;
+double             m_period_mn_pnl       = 0.0;
+double             m_week_pnl            = 0.0;
+double             m_month_pnl           = 0.0;
+double             m_winrate_pct         = 0.0;
+double             m_best_trade          = 0.0;
+double             m_worst_trade         = 0.0;
+string             m_atelier_pill_res_name   = "";
+uint               m_atelier_pill_pixels[];
+string             m_atelier_cell_res_name[9];
+uint               m_atelier_cell_pixels[];
+string             m_atelier_deck_res_name   = "";
+uint               m_atelier_deck_pixels[];
+string             m_atelier_card_res_name[3];
+uint               m_atelier_card_pixels[];
+string             m_atelier_eq_bg_res_name  = "";
+double             m_cd_left                = 0.0;
+long              m_cd_bar_time            = 0;
+int                m_sim_tf_map[7]        = {0,1,2,3,4,5,6};
+bool               m_html_report_written   = false;
+bool               m_tester_snapshot_done  = false;
+
+//--- Chart timeframe input used by the Atelier mini-chart renderer
+input ENUM_TIMEFRAMES InpChartChartTimeframe = PERIOD_H1;
+
+//+------------------------------------------------------------------+
 //| Analysis filters: "2,3,9" / "11,12,19" CSV parsing                |
 //+------------------------------------------------------------------+
 bool CsvHasInt(string csv, int value)
@@ -2719,8 +2807,6 @@ void AtelierRenderChart(int x, int y, int width, int height, string chart_bg_res
       double yo  = py + ph - ((o - min_p) / range) * ph;
 
       color body = (c >= o) ? C'12,168,109' : C'255,82,112';
-      DrawSwingHLine(StringFormat("%sCd%d_B", GUI_PREFIX, b), (max_p - min_p), body, "candle");
-      ObjectSetInteger(0, StringFormat("%sCd%d_B", GUI_PREFIX, b), OBJPROP_PRICE, 0.0);
 
       // body rect (1px wide minimum)
       string rb = StringFormat("%sCd%d_R", GUI_PREFIX, b);
@@ -3474,6 +3560,7 @@ void RenderEquityCurvePanel()
       uint grid = EqMakeARGB(120, 48, 60, 78);
       EqDrawLine(m_eq_pixels, EQ_BMP_W, EQ_BMP_H, 0, canvas_h - 1, canvas_w, canvas_h - 1, grid, 1);
 
+      int prev_x = 0, prev_y = canvas_h;
       for(int i = from; i < n; i++)
         {
          int x = (int)((i - from) * step);
@@ -3702,11 +3789,7 @@ int PeriodToMinutes(ENUM_TIMEFRAMES tf)
      }
   }
 
-datetime PeriodConvert(ENUM_TIMEFRAMES from, ENUM_TIMEFRAMES to, datetime time)
-  {
-   return (datetime)((long)time - PeriodToSeconds(from) + PeriodToSeconds(to));
-  }
-
+// PeriodConvert() is an MQL4 built-in and is used directly.
 int PeriodToSeconds(ENUM_TIMEFRAMES tf)
   {
    return PeriodToMinutes(tf) * 60;
@@ -5251,7 +5334,7 @@ color ClrAlpha(color clr, double alpha)
    int r = ((int)clr >> 16) & 0xFF;
    int g = ((int)clr >> 8) & 0xFF;
    int b = (int)clr & 0xFF;
-   return C'#%02X%02X%02X', a;
+   return RGB(r, g, b, a);
   }
 
 color Darken(color clr, double k)
@@ -5592,25 +5675,28 @@ string OnOff(bool v)
 //+------------------------------------------------------------------+
 //| CHART TIME HELPERS                                               |
 //+------------------------------------------------------------------+
+//| ChartTimeFromBarTime: convert a bar's open time to chart time    |
+//| coordinates. Returns true if the bar exists in history.          |
+//+------------------------------------------------------------------+
 bool ChartTimeFromBarTime(long &t1, long &t2, double &p1, double &p2, datetime bar_time)
   {
-   long c1 = TimeToLong(bar_time);
-   long c2 = c1 + 1;
    p1 = 0.0;
    p2 = 0.0;
-   t1 = c1;
-   t2 = c2;
+   t1 = 0;
+   t2 = 0;
 
-   long chart_c1 = 0, chart_c2 = 0;
-   if(!ChartTimeFromBarTime(chart_c1, chart_c2, p1, p2, bar_time))
-      return false;
+   if(bar_time <= 0)
+     return false;
 
-   if(chart_c1 > 0 && chart_c2 > 0)
-     {
-      t1 = chart_c1;
-      t2 = chart_c2;
-      return true;
-     }
+   // verify the bar exists in history
+   int shift = iBarShift(NULL, PERIOD_CURRENT, bar_time, false);
+   if(shift < 0 || shift >= Bars(NULL, PERIOD_CURRENT))
+     return false;
+
+   // chart time coordinates: bar open time and bar close time (in seconds)
+   t1 = (long)bar_time;
+   int secs = PeriodSeconds(PERIOD_CURRENT);
+   t2 = (secs > 0) ? (t1 + secs) : t1;
    return true;
   }
 
@@ -6148,7 +6234,7 @@ string RiskSummaryText()
 //+------------------------------------------------------------------+
 string AurumFile(string name)
   {
-   return AURUM_PATH + "\\\" + name;
+   return AURUM_PATH + "\\" + name;
   }
 
 bool AurumResourceAvailable(string name)
@@ -6159,7 +6245,7 @@ bool AurumResourceAvailable(string name)
 
 bool gfx_resource_bitmap(string name, uint &pixels[], int &w, int &h)
   {
-   string terminal_path = AURUM_PATH + "\\\" + name;
+   string terminal_path = AURUM_PATH + "\\" + name;
    if(FileExist(terminal_path))
      {
       if(!ResourceReadImage(terminal_path, pixels, w, h) || w <= 0 || h <= 0)
@@ -6833,47 +6919,16 @@ double LotStep()
    return step;
   }
 
-int Digits()
-  {
-   return (int)MarketInfo(Symbol(), MODE_DIGITS);
-  }
-
 //+------------------------------------------------------------------+
-//| EQUITY / ACCOUNT UTILITIES                                       |
+//| NOTE: AccountBalance(), AccountEquity(), AccountMargin(),       |
+//| AccountFreeMargin(), AccountLeverage(), AccountCredit(), Digits|
+//| are MQL4 built-in functions and are NOT redefined here. Callers|
+//| use the built-ins directly. AccountCurrencyRate() is a safe    |
+//| wrapper (not a built-in).                                      |
 //+------------------------------------------------------------------+
-double AccountBalance()
-  {
-   return AccountInfoDouble(ACCOUNT_BALANCE);
-  }
-
-double AccountEquity()
-  {
-   return AccountInfoDouble(ACCOUNT_EQUITY);
-  }
-
-double AccountMargin()
-  {
-   return AccountInfoDouble(ACCOUNT_MARGIN);
-  }
-
-double AccountFreeMargin()
-  {
-   return AccountInfoDouble(ACCOUNT_MARGIN_LEVEL);
-  }
-
-int AccountLeverage()
-  {
-   return (int)AccountInfoDouble(ACCOUNT_LEVERAGE);
-  }
-
 double AccountCurrencyRate()
   {
    return AccountInfoDouble(ACCOUNT_CURRENCY_RATE);
-  }
-
-double AccountCredit()
-  {
-   return AccountInfoDouble(ACCOUNT_CREDIT);
   }
 
 //+------------------------------------------------------------------+
