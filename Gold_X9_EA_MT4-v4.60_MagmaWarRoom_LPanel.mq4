@@ -11,8 +11,138 @@
 #property description "BUILD 5.28 - Aurum Command dark bitmap dashboard with live EA-rendered simulator"
 
 //--- Embedded Aurum Command bitmap assets; keep the BMPs in MQL4\Images\GoldX9_Aurum when compiling.
+#resource "\\Images\\GoldX9_Aurum\\aurum_bg.bmp"
+#resource "\\Images\\GoldX9_Aurum\\aurum_logo.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_close_all_wide_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_close_all_wide_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_close_all_wide_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_be_all_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_be_all_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_be_all_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_close_all_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_close_all_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_close_all_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_cls_buy_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_cls_buy_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_cls_buy_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_cls_sell_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_cls_sell_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_cls_sell_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_del_pend_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_del_pend_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_del_pend_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_lvls_off_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_lvls_off_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_lvls_off_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_lvls_on_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_lvls_on_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_lvls_on_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_pause_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_pause_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_pause_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_refresh_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_refresh_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_refresh_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_reset_halt_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_reset_halt_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_reset_halt_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_resume_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_resume_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_resume_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_save_html_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_save_html_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_save_html_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_trail_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_trail_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_trail_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\pill_all_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\pill_all_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\pill_all_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\pill_all_a.bmp"
+#resource "\\Images\\GoldX9_Aurum\\pill_today_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\pill_today_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\pill_today_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\pill_today_a.bmp"
+#resource "\\Images\\GoldX9_Aurum\\pill_hwm_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\pill_hwm_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\pill_hwm_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\pill_hwm_a.bmp"
 
 //--- BUILD 5.29: chart-control deck resources
+#resource "\\Images\\GoldX9_Aurum\\tf_m1_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_m1_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_m1_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_m1_a.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_m5_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_m5_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_m5_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_m5_a.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_m15_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_m15_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_m15_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_m15_a.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_m30_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_m30_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_m30_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_m30_a.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_h1_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_h1_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_h1_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_h1_a.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_h4_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_h4_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_h4_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_h4_a.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_d1_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_d1_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_d1_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\tf_d1_a.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_zoomout_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_zoomout_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_zoomout_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_zoomin_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_zoomin_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_zoomin_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_panup_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_panup_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_panup_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_pandown_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_pandown_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_pandown_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_jumpleft_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_jumpleft_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_jumpleft_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_stepleft_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_stepleft_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_stepleft_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_stepright_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_stepright_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_stepright_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_jumpright_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_jumpright_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_jumpright_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_follow_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_follow_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_follow_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_reset_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_reset_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\ctl_reset_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\toggle_live_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\toggle_live_a.bmp"
+#resource "\\Images\\GoldX9_Aurum\\toggle_live_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\deck_bg.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_minus_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_minus_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_minus_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_plus_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_plus_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_plus_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_reset_halt_resume_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_reset_halt_resume_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_reset_halt_resume_p.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_reset_halt_trade_again_n.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_reset_halt_trade_again_h.bmp"
+#resource "\\Images\\GoldX9_Aurum\\btn_reset_halt_trade_again_p.bmp"
 
 
 //--- Enums
@@ -419,257 +549,6 @@ string            m_gv_prefix            = "";
 #define CLR_NEON_CORE_VIO  C'236,214,255' // Inner Violet Filament
 
 //+------------------------------------------------------------------+
-//| COMPATIBILITY LAYER (Aurum ring redesign reconstruction)         |
-//| Maps the reconstruction's short alias vocabulary onto the real  |
-//| CLR_* charcoal palette and declares the globals/structs/input   |
-//| the reconstruction engine references.                            |
-//+------------------------------------------------------------------+
-#define BG_BASE         C'16,20,32'
-#define BORDER_DIM      C'58,72,102'
-#define BAND_HDR        C'28,34,50'
-#define BORDER_ACCENT   C'41,98,255'
-#define txt_neon_white  C'232,240,252'
-#define txt_dim         C'145,158,180'
-#define txt_white       C'232,240,252'
-#define txt_up          C'0,235,160'
-#define txt_down        C'255,46,91'
-#define txt_faint       C'145,158,180'
-#define txt_accent_blue C'56,189,248'
-#define CARD_BG         C'28,34,50'
-#define CARD_BORDER     C'58,72,102'
-#define CARD_INACT      C'24,30,45'
-#define BTN_BG          C'32,39,58'
-#define BTN_BORDER      C'0,170,210'
-#define BTN_ACTIVE      C'0,170,210'
-#define ATELIER_H       600
-#define ATELIER_MIN_H   40
-#define AURUM_PATH      "C:\\Users\\DZTrader\\AppData\\Roaming\\MetaQuotes\\Terminal\\50CA3DFB510CC5A8F28B48D1BF2A5702\\MQL4\\Images\\GoldX9_Aurum"
-
-//--- Closed-trade log struct used by the equity curve / report engines
-struct ClosedTrade
-  {
-   long              ticket;
-   datetime          day;
-   double            equity;
-   double            profit;
-   int               magic;
-   string            comment;
-  };
-
-//--- Daily profit row (reconstruction engine uses day/pnl/trades)
-struct DailyRow
-  {
-   long              day;
-   double            pnl;
-   int               trades;
-  };
-
-//--- Reconstruction engine globals (not present in the base file)
-ClosedTrade        m_closes[];
-int                m_closes_n            = 0;
-DailyRow           m_daily_rows[];
-int                m_daily_rows_n        = 0;
-int                m_lay_x               = 0;
-int                m_lay_y               = 0;
-int                m_lay_w               = 0;
-int                m_lay_eqx             = 0;
-int                m_lay_eqw             = 0;
-int                m_lay_px              = 0;
-int                m_lay_pw              = 0;
-int                m_panel_h             = 600;
-double             m_swap_total          = 0.0;
-double             m_comm_total          = 0.0;
-double             m_today_pnl           = 0.0;
-double             m_today_start_equity  = 0.0;
-double             m_period_wk_pnl       = 0.0;
-double             m_period_mn_pnl       = 0.0;
-double             m_week_pnl            = 0.0;
-double             m_month_pnl           = 0.0;
-double             m_winrate_pct         = 0.0;
-double             m_best_trade          = 0.0;
-double             m_worst_trade         = 0.0;
-string             m_atelier_pill_res_name   = "";
-uint               m_atelier_pill_pixels[];
-string             m_atelier_cell_res_name[9];
-uint               m_atelier_cell_pixels[];
-string             m_atelier_deck_res_name   = "";
-uint               m_atelier_deck_pixels[];
-string             m_atelier_card_res_name[3];
-uint               m_atelier_card_pixels[];
-string             m_atelier_eq_bg_res_name  = "";
-double             m_cd_left                = 0.0;
-long              m_cd_bar_time            = 0;
-int                m_sim_tf_map[7]        = {0,1,2,3,4,5,6};
-bool               m_html_report_written   = false;
-bool               m_tester_snapshot_done  = false;
-
-//--- Chart timeframe input used by the Atelier mini-chart renderer
-input ENUM_TIMEFRAMES InpChartChartTimeframe = PERIOD_H1;
-
-//+------------------------------------------------------------------+
-//| MQL5 -> MQL4 COMPATIBILITY HELPERS                              |
-//+------------------------------------------------------------------+
-//| OBJPROP_BACKCOLOR is MQL5-only; MQL4 uses OBJPROP_BGCOLOR.      |
-#define OBJPROP_BACKCOLOR  OBJPROP_BGCOLOR
-
-//| OBJPROP_FONTSTYLE is MQL5-only (no MQL4 equivalent).            |
-#define OBJPROP_FONTSTYLE  -1   // will be ignored by callers
-
-//| OBJPROP_BORDER_WIDTH is MQL5-only (no MQL4 equivalent).         |
-#define OBJPROP_BORDER_WIDTH -1  // will be ignored by callers
-
-//| ACCOUNT_CURRENCY_RATE is MQL5-only.                             |
-//| MQL4: use AccountInfoDouble(ACCOUNT_BASE_CURRENCY_RATE) or 1.0. |
-#define ACCOUNT_CURRENCY_RATE 7   // AccountInfoDouble index fallback
-
-//| Chart property constants are MQL5-only. MQL4 uses different    |
-//| mechanisms (Period(), ChartX/ChartY, iLow/iHigh).             |
-//| Defined as plain ints for any remaining references; the chart  |
-//| wrapper functions below use MQL4-native approaches instead.   |
-#define CHART_PERIOD            0
-#define CHART_WIDTH_IN_PIXELS   1
-#define CHART_HEIGHT_IN_PIXELS  2
-#define CHART_LEFT_EDGE         3
-#define CHART_TOP_EDGE          4
-#define CHART_PRICE_MIN         5
-#define CHART_PRICE_MAX         6
-#define CHART_EVENT_MOUSE_MOVE  7
-#define CHART_EVENT_OBJECT_CLICK  5
-#define CHART_EVENT_CHART_CHANGE   6
-
-//| FileExist is not available in this MT4 build. Implement locally |
-//| using FileOpen to probe for existence.                         |
-bool FileExist(string filename)
-  {
-   if(StringLen(filename) == 0)
-     return false;
-   int h = FileOpen(filename, FILE_READ | FILE_WRITE);
-   if(h > 0)
-     {
-      FileClose(h);
-      return true;
-     }
-   // FileOpen may fail if the file exists but is locked; try READ only
-   ResetLastError();
-   h = FileOpen(filename, FILE_READ);
-   if(h > 0)
-     {
-      FileClose(h);
-      return true;
-     }
-   return false;
-  }
-
-//| RGB() is MQL5-only. MQL4 constructs colors via bit ops.         |
-color RGB(int r, int g, int b)
-  {
-   return (color)(((long)r << 16) | ((long)g << 8) | (long)b);
-  }
-
-color RGB(int r, int g, int b, int a)
-  {
-   return (color)(((long)a << 24) | ((long)r << 16) | ((long)g << 8) | (long)b);
-  }
-
-//| PeriodConvert is MQL5-only.                                      |
-datetime PeriodConvert(ENUM_TIMEFRAMES from, ENUM_TIMEFRAMES to, datetime time)
-  {
-   return (datetime)((long)time - PeriodToSeconds(from) + PeriodToSeconds(to));
-  }
-
-//| TimeToLong is MQL5-only. In MQL4, datetime is already a long.   |
-long TimeToLong(datetime t)
-  {
-   return (long)t;
-  }
-
-//| TimeToYYYYMMDD is MQL5-only (returns long). Implemented as      |
-//| out-param version for caller compatibility.                     |
-void TimeToYYYYMMDD(datetime dt, datetime &yr, datetime &mon, datetime &day)
-  {
-   yr   = (datetime)TimeYear(dt);
-   mon  = (datetime)TimeMonth(dt);
-   day  = (datetime)TimeDay(dt);
-  }
-
-//| ChartName is MQL5-only. MQL4 uses Symbol() or a default.        |
-string ChartName()
-  {
-   return Symbol();
-  }
-
-//| FileIsDirectory is MQL5-only. Best-effort MQL4 implementation.  |
-bool FileIsDirectory(string path)
-  {
-   if(StringLen(path) == 0)
-     return false;
-   string s = path;
-   int last = StringLen(s) - 1;
-   if(last >= 0 && (StringSubstr(s, last, 1) != "\\" && StringSubstr(s, last, 1) != "/"))
-     s = s + "\\";
-   return FileExist(s);
-  }
-
-//| CreateDirectory is MQL5-only. Best-effort MQL4 implementation.  |
-bool CreateDirectory(string path)
-  {
-   // MQL4 has no direct directory creation; try writing a probe file.
-   string probe = path;
-   int plen = StringLen(probe);
-   if(plen > 0 && StringSubstr(probe, plen - 1, 1) != "\\" && StringSubstr(probe, plen - 1, 1) != "/")
-      probe = probe + "\\";
-   probe = probe + ".gx9dir";
-   int h = FileOpen(probe, FILE_WRITE | FILE_READ);
-   if(h > 0)
-     {
-      FileClose(h);
-      FileDelete(probe);
-      return true;
-     }
-   return false;
-  }
-
-//| StringRfind is MQL5-only. MQL4 has StringFind only.              |
-int StringRfind(string text, string sub)
-  {
-   int len = StringLen(text);
-   int sublen = StringLen(sub);
-   if(sublen <= 0 || sublen > len)
-     return -1;
-   for(int i = len - sublen; i >= 0; i--)
-     {
-      if(StringSubstr(text, i, sublen) == sub)
-         return i;
-     }
-   return -1;
-  }
-
-//| StringReplace is not available in this MT4 build.                |
-//| Implemented locally: replace all occurrences of old with new.    |
-string StringReplace(string text, string old, string new)
-  {
-   if(StringLen(old) == 0)
-     return text;
-   string result = "";
-   int pos = 0;
-   int text_len = StringLen(text);
-   int old_len = StringLen(old);
-   while(pos < text_len)
-     {
-      int found = StringFind(text, old, pos);
-      if(found < 0)
-        {
-         result = result + StringSubstr(text, pos, text_len - pos);
-         break;
-        }
-      result = result + StringSubstr(text, pos, found - pos);
-      result = result + new;
-      pos = found + old_len;
-     }
-   return result;
-  }
-
-//+------------------------------------------------------------------+
 //| Analysis filters: "2,3,9" / "11,12,19" CSV parsing                |
 //+------------------------------------------------------------------+
 bool CsvHasInt(string csv, int value)
@@ -860,8 +739,8 @@ int OnInit()
 
    if(InpUseAtelierDashboard)
      {
-      m_atelier_prev_price_scale = 0;
-      m_atelier_prev_date_scale = 0;
+      m_atelier_prev_price_scale = ChartGetInteger(0, CHART_SHOW_PRICE_SCALE, 0);
+      m_atelier_prev_date_scale = ChartGetInteger(0, CHART_SHOW_DATE_SCALE, 0);
       m_atelier_scales_saved = true;
       if(!ChartSetInteger(0, CHART_SHOW_PRICE_SCALE, false) ||
          !ChartSetInteger(0, CHART_SHOW_DATE_SCALE, false))
@@ -888,8 +767,8 @@ int OnInit()
    ResetRuntimeCache();
    SeedEquityHistory();
 
-   m_last_chart_w = (int)ChartWidth();
-   m_last_chart_h = (int)ChartHeight();
+   m_last_chart_w = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+   m_last_chart_h = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
    m_lay_bot      = 0;                 // force the shared layout to be computed
    LayoutRecalc();
    m_sim_tf       = SimTFIndexFromChart();
@@ -1048,8 +927,8 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
    //--- Reposition Right-Side Panels cleanly on chart resize
    if(id == CHARTEVENT_CHART_CHANGE)
      {
-      int cw = (int)ChartWidth();
-      int ch = (int)ChartHeight();
+      int cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+      int ch = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
       if(cw > 0 && ch > 0 && (cw != m_last_chart_w || ch != m_last_chart_h))
         {
          m_last_chart_w = cw;
@@ -2840,6 +2719,8 @@ void AtelierRenderChart(int x, int y, int width, int height, string chart_bg_res
       double yo  = py + ph - ((o - min_p) / range) * ph;
 
       color body = (c >= o) ? C'12,168,109' : C'255,82,112';
+      DrawSwingHLine(StringFormat("%sCd%d_B", GUI_PREFIX, b), (max_p - min_p), body, "candle");
+      ObjectSetInteger(0, StringFormat("%sCd%d_B", GUI_PREFIX, b), OBJPROP_PRICE, 0.0);
 
       // body rect (1px wide minimum)
       string rb = StringFormat("%sCd%d_R", GUI_PREFIX, b);
@@ -2986,10 +2867,10 @@ void RenderAtelierDashboard()
   {
    int cw = m_last_chart_w;
    if(cw <= 0)
-      cw = (int)ChartWidth();
+      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
    int ch = m_last_chart_h;
    if(ch <= 0)
-      ch = (int)ChartHeight();
+      ch = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
    if(cw <= 0 || ch <= 0)
       return;
 
@@ -3056,7 +2937,7 @@ void RenderAtelierDashboard()
 //+------------------------------------------------------------------+
 int   SimTFIndexFromChart()
   {
-   int tf = (int)Period();
+   int tf = (int)ChartGetInteger(0, CHART_PERIOD, PERIOD_M15);
    for(int i = 0; i < 7; i++)
       if(m_sim_tf_map[i] == tf)
          return i;
@@ -3235,7 +3116,7 @@ void CreateOrUpdateText(string name, int x, int y, string txt, int font_size, co
    ObjectSetInteger(0, name, OBJPROP_YDISTANCE, y);
    ObjectSetString(0, name, OBJPROP_TEXT, txt);
    ObjectSetInteger(0, name, OBJPROP_FONTSIZE, font_size);
-   // OBJPROP_FONTSTYLE is MQL5-only; not supported in MQL4.
+   ObjectSetInteger(0, name, OBJPROP_FONTSTYLE, bold);
    ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
    ObjectSetInteger(0, name, OBJPROP_ALIGN, align);
    ObjectSetString(0, name, OBJPROP_TOOLTIP, tooltip);
@@ -3262,7 +3143,7 @@ void CreateOrUpdateButton(string name, int x, int y, int w, int h, string txt, c
    ObjectSetInteger(0, name, OBJPROP_COLOR, txt_clr);
    ObjectSetInteger(0, name, OBJPROP_BORDER_COLOR, border);
    ObjectSetInteger(0, name, OBJPROP_FONTSIZE, font_size);
-   // OBJPROP_FONTSTYLE is MQL5-only; not supported in MQL4.
+   ObjectSetInteger(0, name, OBJPROP_FONTSTYLE, bold);
    ObjectSetString(0, name, OBJPROP_TEXT, txt);
    ObjectSetString(0, name, OBJPROP_TOOLTIP, tooltip);
   }
@@ -3291,7 +3172,7 @@ void RenderDashboard()
 
    int cw = m_last_chart_w;
    if(cw <= 0)
-      cw = (int)ChartWidth();
+      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
    if(cw <= 0)
       return;
 
@@ -3465,7 +3346,7 @@ uint EqBlendPixel(uint bg, uint fg)
    int fg_ = ((int)fg >> 8) & 0xFF;
    int fb = (int)fg & 0xFF;
 
-   double k = (fa / 255.0);
+   float k = (fa / 255.0);
    int a = MathMax(ba, fa);
    int r = (int)(br * (1.0 - k) + fr * k);
    int g = (int)(bg_ * (1.0 - k) + fg_ * k);
@@ -3514,7 +3395,7 @@ void RenderEquityCurvePanel()
    int cw = m_last_chart_w;
    int ch = m_last_chart_h;
    if(cw <= 0)
-      cw = (int)ChartWidth();
+      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
    if(cw <= 0)
       return;
 
@@ -3593,7 +3474,6 @@ void RenderEquityCurvePanel()
       uint grid = EqMakeARGB(120, 48, 60, 78);
       EqDrawLine(m_eq_pixels, EQ_BMP_W, EQ_BMP_H, 0, canvas_h - 1, canvas_w, canvas_h - 1, grid, 1);
 
-      int prev_x = 0, prev_y = canvas_h;
       for(int i = from; i < n; i++)
         {
          int x = (int)((i - from) * step);
@@ -3658,7 +3538,7 @@ void RenderProfitAnalyserPanel()
    int cw = m_last_chart_w;
    int ch = m_last_chart_h;
    if(cw <= 0)
-      cw = (int)ChartWidth();
+      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
    if(cw <= 0)
       return;
 
@@ -3735,7 +3615,7 @@ void RenderCandleCountdown()
    int cw = m_last_chart_w;
    int ch = m_last_chart_h;
    if(cw <= 0)
-      cw = (int)ChartWidth();
+      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
    if(cw <= 0)
       return;
 
@@ -3822,7 +3702,11 @@ int PeriodToMinutes(ENUM_TIMEFRAMES tf)
      }
   }
 
-// PeriodConvert() is an MQL4 built-in and is used directly.
+datetime PeriodConvert(ENUM_TIMEFRAMES from, ENUM_TIMEFRAMES to, datetime time)
+  {
+   return (datetime)((long)time - PeriodToSeconds(from) + PeriodToSeconds(to));
+  }
+
 int PeriodToSeconds(ENUM_TIMEFRAMES tf)
   {
    return PeriodToMinutes(tf) * 60;
@@ -3855,7 +3739,7 @@ void SeedEquityHistory()
    if(m_closes_n == 0)
      {
       ArrayResize(m_closes, 1);
-      m_closes[0].day       = iTime(Symbol(), PERIOD_D1, 0);
+      m_closes[0].day       = (long)iTime(Symbol(), PERIOD_D1, 0);
       m_closes[0].equity    = AccountEquity();
       m_closes[0].profit    = 0.0;
       m_closes[0].magic     = 0;
@@ -3908,7 +3792,7 @@ void HarvestClosedTrades(bool force)
       m_closes[m_closes_n].equity   = AccountEquity();
       m_closes[m_closes_n].profit   = pnl;
       m_closes[m_closes_n].magic    = magic;
-      m_closes[m_closes_n].day      = iTime(Symbol(), PERIOD_D1, 0);
+      m_closes[m_closes_n].day      = (long)iTime(Symbol(), PERIOD_D1, 0);
       m_closes[m_closes_n].comment  = OrderComment();
       m_closes_n++;
 
@@ -4218,7 +4102,7 @@ string BuildHtmlReport()
 
    html += "<h1>Gold X9 Aurum Command</h1>\n";
    html += "<div class=\"sub\">MT4 v5.34 &middot; " + EscHtml(ChartName()) + " &middot; magic " + IntegerToString(InpMagicNumber) +
-           " &middot; generated " + TimeToString(TimeCurrent(), TIME_DATE | TIME_SECONDS) + "</div>\n";
+           " &middot; generated " + IntegerToString(TimeToString(TimeCurrent(), TIME_DATE | TIME_SECONDS)) + "</div>\n";
 
    html += "<div class=\"grid\">\n";
    html += "<div class=\"card\"><div class=\"k\">Balance</div><div class=\"v\">" + DoubleToString(AccountBalance(), 2) + "</div></div>\n";
@@ -4287,23 +4171,13 @@ void GenerateBacktestHtmlReport(bool manual)
    string hpath = dir + base + ".html";
    string cpath = dir + base + ".csv";
 
-   int h = FileOpen(hpath, FILE_WRITE | FILE_READ);
-   if(h > 0)
-     {
-      FileWriteString(h, html);
-      FileClose(h);
+   if(FileWriteString(hpath, html))
       Print("Gold X9 HTML report written: ", hpath);
-     }
    else
       Print("Gold X9 HTML report FAILED: ", hpath, " (" + IntegerToString(GetLastError()) + ")");
 
-   int c = FileOpen(cpath, FILE_WRITE | FILE_READ);
-   if(c > 0)
-     {
-      FileWriteString(c, csv);
-      FileClose(c);
+   if(FileWriteString(cpath, csv))
       Print("Gold X9 CSV report written: ", cpath);
-     }
    else
       Print("Gold X9 CSV report FAILED: ", cpath);
   }
@@ -4749,10 +4623,10 @@ void RenderAtelierDashboardFull()
   {
    int cw = m_last_chart_w;
    if(cw <= 0)
-      cw = (int)ChartWidth();
+      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
    int ch = m_last_chart_h;
    if(ch <= 0)
-      ch = (int)ChartHeight();
+      ch = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
    if(cw <= 0 || ch <= 0)
       return;
 
@@ -4860,7 +4734,7 @@ void RenderVectorDashboardWithEquity()
 
    int cw = m_last_chart_w;
    if(cw <= 0)
-      cw = (int)ChartWidth();
+      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
    if(cw <= 0)
       return;
 
@@ -4991,7 +4865,7 @@ void RenderProfitAnalyserFull()
 
    int cw = m_last_chart_w;
    if(cw <= 0)
-      cw = (int)ChartWidth();
+      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
    if(cw <= 0)
       return;
 
@@ -5177,7 +5051,7 @@ double EqAverageLoss()
 int CountObjectsByPrefix(string prefix)
   {
    int cnt = 0;
-   for(int i = ObjectsTotal((long)0, 0, 0) - 1; i >= 0; i--)
+   for(int i = ObjectsTotal(0) - 1; i >= 0; i--)
      {
       string name = ObjectName(0, i);
       if(StringFind(name, prefix) == 0)
@@ -5188,7 +5062,7 @@ int CountObjectsByPrefix(string prefix)
 
 void DeleteObjectsByPrefix(string prefix)
   {
-   for(int i = ObjectsTotal((long)0, 0, 0) - 1; i >= 0; i--)
+   for(int i = ObjectsTotal(0) - 1; i >= 0; i--)
      {
       string name = ObjectName(0, i);
       if(StringFind(name, prefix) == 0)
@@ -5377,7 +5251,7 @@ color ClrAlpha(color clr, double alpha)
    int r = ((int)clr >> 16) & 0xFF;
    int g = ((int)clr >> 8) & 0xFF;
    int b = (int)clr & 0xFF;
-   return RGB(r, g, b, a);
+   return C'#%02X%02X%02X', a;
   }
 
 color Darken(color clr, double k)
@@ -5718,34 +5592,31 @@ string OnOff(bool v)
 //+------------------------------------------------------------------+
 //| CHART TIME HELPERS                                               |
 //+------------------------------------------------------------------+
-//| ChartTimeFromBarTime: convert a bar's open time to chart time    |
-//| coordinates. Returns true if the bar exists in history.          |
-//+------------------------------------------------------------------+
 bool ChartTimeFromBarTime(long &t1, long &t2, double &p1, double &p2, datetime bar_time)
   {
+   long c1 = TimeToLong(bar_time);
+   long c2 = c1 + 1;
    p1 = 0.0;
    p2 = 0.0;
-   t1 = 0;
-   t2 = 0;
+   t1 = c1;
+   t2 = c2;
 
-   if(bar_time <= 0)
-     return false;
+   long chart_c1 = 0, chart_c2 = 0;
+   if(!ChartTimeFromBarTime(chart_c1, chart_c2, p1, p2, bar_time))
+      return false;
 
-   // verify the bar exists in history
-   int shift = iBarShift(NULL, PERIOD_CURRENT, bar_time, false);
-   if(shift < 0 || shift >= Bars(NULL, PERIOD_CURRENT))
-     return false;
-
-   // chart time coordinates: bar open time and bar close time (in seconds)
-   t1 = (long)bar_time;
-   int secs = PeriodSeconds(PERIOD_CURRENT);
-   t2 = (secs > 0) ? (t1 + secs) : t1;
+   if(chart_c1 > 0 && chart_c2 > 0)
+     {
+      t1 = chart_c1;
+      t2 = chart_c2;
+      return true;
+     }
    return true;
   }
 
 datetime BarTimeToDatetime(long bar_time)
   {
-   return (datetime)bar_time;
+   return TimeToLong(bar_time);
   }
 
 long DatetimeToBarTime(datetime t)
@@ -5792,7 +5663,7 @@ void RenderEquityCurvePanelFull()
    int cw = m_last_chart_w;
    int ch = m_last_chart_h;
    if(cw <= 0)
-      cw = (int)ChartWidth();
+      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
    if(cw <= 0)
       return;
 
@@ -6277,7 +6148,7 @@ string RiskSummaryText()
 //+------------------------------------------------------------------+
 string AurumFile(string name)
   {
-   return AURUM_PATH + "\\" + name;
+   return AURUM_PATH + "\\\" + name;
   }
 
 bool AurumResourceAvailable(string name)
@@ -6288,7 +6159,7 @@ bool AurumResourceAvailable(string name)
 
 bool gfx_resource_bitmap(string name, uint &pixels[], int &w, int &h)
   {
-   string terminal_path = AURUM_PATH + "\\" + name;
+   string terminal_path = AURUM_PATH + "\\\" + name;
    if(FileExist(terminal_path))
      {
       if(!ResourceReadImage(terminal_path, pixels, w, h) || w <= 0 || h <= 0)
@@ -6391,83 +6262,44 @@ void UpdateDashboardHook()
 //+------------------------------------------------------------------+
 //| CHARTS / TIMEFRAMES UTILITIES                                   |
 //+------------------------------------------------------------------+
-//| MQL4-native chart dimension helpers (MQL5 CHART_* constants   |
-//| are not available in MQL4). Use ChartX/ChartY to derive pixel  |
-//| dimensions from the rightmost bar's X coordinate.              |
-//+------------------------------------------------------------------+
 ENUM_TIMEFRAMES ChartTF()
   {
-   return (ENUM_TIMEFRAMES)Period();
+   long tf = ChartGetInteger(0, CHART_PERIOD, PERIOD_M15);
+   return (ENUM_TIMEFRAMES)tf;
   }
 
 int ChartWidth()
   {
-   // Rightmost bar's X coordinate approximates chart width in pixels.
-   datetime last_time = Time[0];
-   if(last_time > 0)
-     {
-      int x = 0, y_unused = 0;
-      ChartTimePriceToXY(0, 0, last_time, Close[0], x, y_unused);
-      if(x > 0)
-         return x;
-     }
-   // Fallback: assume a standard chart width.
-   return 1000;
+   return (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
   }
 
 int ChartHeight()
   {
-   // Estimate from price range: convert price min/max to Y pixels.
-   double lo = Low[0], hi = High[0];
-   if(lo <= 0 || hi <= 0)
-     return 600;
-   int y_lo = 0, y_hi = 0, x_unused = 0;
-   ChartTimePriceToXY(0, 0, Time[0], lo, x_unused, y_lo);
-   ChartTimePriceToXY(0, 0, Time[0], hi, x_unused, y_hi);
-   int diff = y_lo - y_hi;
-   if(diff > 100)
-     return diff;
-   return 600;
+   return (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
   }
 
 int ChartLeft()
   {
-   // MQL4 has no CHART_LEFT_EDGE; the chart left edge is at x=0.
-   return 0;
+   return (int)ChartGetInteger(0, CHART_LEFT_EDGE, 0);
   }
 
 int ChartTop()
   {
-   // MQL4 has no CHART_TOP_EDGE; the chart top edge is at y=0.
-   return 0;
+   return (int)ChartGetInteger(0, CHART_TOP_EDGE, 0);
   }
 
 double ChartPriceMin()
   {
-   // Use the lowest low of the visible bars as a proxy.
-   int bars = Bars;
-   if(bars <= 0)
-     return 0.0;
-   int start = MathMax(0, bars - 100);
-   double lo = High[start];
-   for(int i = start; i < bars; i++)
-     if(Low[i] > 0 && Low[i] < lo)
-        lo = Low[i];
-   return lo;
+   double v = 0.0;
+   ChartGetDouble(0, CHART_PRICE_MIN, v);
+   return v;
   }
 
 double ChartPriceMax()
   {
-   // Use the highest high of the visible bars as a proxy.
-   int bars = Bars;
-   if(bars <= 0)
-     return 0.0;
-   int start = MathMax(0, bars - 100);
-   double hi = Low[start];
-   for(int i = start; i < bars; i++)
-     if(High[i] > 0 && High[i] > hi)
-        hi = High[i];
-   return hi;
+   double v = 0.0;
+   ChartGetDouble(0, CHART_PRICE_MAX, v);
+   return v;
   }
 
 //+------------------------------------------------------------------+
@@ -6549,7 +6381,7 @@ void AppendEquityPoint(double eq, double pnl, int magic, string comment)
    m_closes[m_closes_n].equity  = eq;
    m_closes[m_closes_n].profit  = pnl;
    m_closes[m_closes_n].magic   = magic;
-   m_closes[m_closes_n].day     = iTime(Symbol(), PERIOD_D1, 0);
+   m_closes[m_closes_n].day     = (long)iTime(Symbol(), PERIOD_D1, 0);
    m_closes[m_closes_n].comment = comment;
    m_closes_n++;
    m_eq_dirty = true;
@@ -6753,7 +6585,7 @@ bool CreateLabel(string name, int x, int y, string text, color clr, int size, in
            ObjectSetInteger(0, name, OBJPROP_HIDDEN, true) &&
            ObjectSetString(0, name, OBJPROP_TEXT, text) &&
            ObjectSetInteger(0, name, OBJPROP_FONTSIZE, size) &&
-           // OBJPROP_FONTSTYLE is MQL5-only; not supported in MQL4.
+           ObjectSetInteger(0, name, OBJPROP_FONTSTYLE, bold) &&
            ObjectSetInteger(0, name, OBJPROP_COLOR, clr) &&
            ObjectSetInteger(0, name, OBJPROP_ALIGN, align) &&
            ObjectSetInteger(0, name, OBJPROP_XDISTANCE, x) &&
@@ -6774,7 +6606,7 @@ bool CreateButton(string name, int x, int y, int w, int h, string text, color bg
            ObjectSetInteger(0, name, OBJPROP_COLOR, txt_clr) &&
            ObjectSetInteger(0, name, OBJPROP_BORDER_COLOR, border) &&
            ObjectSetInteger(0, name, OBJPROP_FONTSIZE, size) &&
-           // OBJPROP_FONTSTYLE is MQL5-only; not supported in MQL4.
+           ObjectSetInteger(0, name, OBJPROP_FONTSTYLE, bold) &&
            ObjectSetString(0, name, OBJPROP_TEXT, text) &&
            ObjectSetInteger(0, name, OBJPROP_XDISTANCE, x) &&
            ObjectSetInteger(0, name, OBJPROP_YDISTANCE, y) &&
@@ -6946,9 +6778,8 @@ void DrawPanelBorder(string name, int x, int y, int w, int h, color clr, int thi
      return;
    ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
    ObjectSetInteger(0, name, OBJPROP_BORDER_COLOR, clr);
-   // OBJPROP_BORDER_WIDTH is MQL5-only; MQL4 uses OBJPROP_WIDTH for lines.
    if(thickness > 0)
-     ObjectSetInteger(0, name, OBJPROP_WIDTH, thickness);
+     ObjectSetInteger(0, name, OBJPROP_BORDER_WIDTH, thickness);
   }
 
 void SetPanelBackplate(string name, int x, int y, int w, int h, color bg)
@@ -7002,20 +6833,47 @@ double LotStep()
    return step;
   }
 
+int Digits()
+  {
+   return (int)MarketInfo(Symbol(), MODE_DIGITS);
+  }
+
 //+------------------------------------------------------------------+
-//| NOTE: AccountBalance(), AccountEquity(), AccountMargin(),       |
-//| AccountFreeMargin(), AccountLeverage(), AccountCredit(), Digits|
-//| are MQL4 built-in functions and are NOT redefined here. Callers|
-//| use the built-ins directly. AccountCurrencyRate() is a safe    |
-//| wrapper (not a built-in).                                      |
+//| EQUITY / ACCOUNT UTILITIES                                       |
 //+------------------------------------------------------------------+
+double AccountBalance()
+  {
+   return AccountInfoDouble(ACCOUNT_BALANCE);
+  }
+
+double AccountEquity()
+  {
+   return AccountInfoDouble(ACCOUNT_EQUITY);
+  }
+
+double AccountMargin()
+  {
+   return AccountInfoDouble(ACCOUNT_MARGIN);
+  }
+
+double AccountFreeMargin()
+  {
+   return AccountInfoDouble(ACCOUNT_MARGIN_LEVEL);
+  }
+
+int AccountLeverage()
+  {
+   return (int)AccountInfoDouble(ACCOUNT_LEVERAGE);
+  }
+
 double AccountCurrencyRate()
   {
-   // ACCOUNT_CURRENCY_RATE is MQL5-only. MQL4 has no direct equivalent.
-   // Try ACCOUNT_BASE_CURRENCY_RATE (if available), otherwise return 1.0.
-   // AccountInfoDouble expects an ENUM_ACCOUNT_INFO enum, so we use a
-   // safe fallback that always compiles in MQL4.
-   return 1.0;
+   return AccountInfoDouble(ACCOUNT_CURRENCY_RATE);
+  }
+
+double AccountCredit()
+  {
+   return AccountInfoDouble(ACCOUNT_CREDIT);
   }
 
 //+------------------------------------------------------------------+
@@ -7077,7 +6935,7 @@ string ChartNameLocal()
 
 int ChartPeriodLocal()
   {
-   return (int)Period();
+   return (int)ChartGetInteger(0, CHART_PERIOD, PERIOD_M15);
   }
 
 void ChartRedrawLocal()
