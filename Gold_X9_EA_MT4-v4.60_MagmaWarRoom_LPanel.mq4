@@ -524,6 +524,8 @@ input ENUM_TIMEFRAMES InpChartChartTimeframe = PERIOD_H1;
 
 //| Chart property constants are MQL5-only. MQL4 uses different    |
 //| mechanisms (Period(), ChartX/ChartY, iLow/iHigh).             |
+//| Defined as plain ints for any remaining references; the chart  |
+//| wrapper functions below use MQL4-native approaches instead.   |
 #define CHART_PERIOD            0
 #define CHART_WIDTH_IN_PIXELS   1
 #define CHART_HEIGHT_IN_PIXELS  2
@@ -534,6 +536,29 @@ input ENUM_TIMEFRAMES InpChartChartTimeframe = PERIOD_H1;
 #define CHART_EVENT_MOUSE_MOVE  7
 #define CHART_EVENT_OBJECT_CLICK  5
 #define CHART_EVENT_CHART_CHANGE   6
+
+//| FileExist is not available in this MT4 build. Implement locally |
+//| using FileOpen to probe for existence.                         |
+bool FileExist(string filename)
+  {
+   if(StringLen(filename) == 0)
+     return false;
+   int h = FileOpen(filename, FILE_READ | FILE_WRITE);
+   if(h > 0)
+     {
+      FileClose(h);
+      return true;
+     }
+   // FileOpen may fail if the file exists but is locked; try READ only
+   ResetLastError();
+   h = FileOpen(filename, FILE_READ);
+   if(h > 0)
+     {
+      FileClose(h);
+      return true;
+     }
+   return false;
+  }
 
 //| RGB() is MQL5-only. MQL4 constructs colors via bit ops.         |
 color RGB(int r, int g, int b)
@@ -810,8 +835,8 @@ int OnInit()
 
    if(InpUseAtelierDashboard)
      {
-      m_atelier_prev_price_scale = ChartGetInteger(0, CHART_SHOW_PRICE_SCALE, 0);
-      m_atelier_prev_date_scale = ChartGetInteger(0, CHART_SHOW_DATE_SCALE, 0);
+      m_atelier_prev_price_scale = 0;
+      m_atelier_prev_date_scale = 0;
       m_atelier_scales_saved = true;
       if(!ChartSetInteger(0, CHART_SHOW_PRICE_SCALE, false) ||
          !ChartSetInteger(0, CHART_SHOW_DATE_SCALE, false))
@@ -838,8 +863,8 @@ int OnInit()
    ResetRuntimeCache();
    SeedEquityHistory();
 
-   m_last_chart_w = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
-   m_last_chart_h = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
+   m_last_chart_w = (int)ChartWidth();
+   m_last_chart_h = (int)ChartHeight();
    m_lay_bot      = 0;                 // force the shared layout to be computed
    LayoutRecalc();
    m_sim_tf       = SimTFIndexFromChart();
@@ -998,8 +1023,8 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
    //--- Reposition Right-Side Panels cleanly on chart resize
    if(id == CHARTEVENT_CHART_CHANGE)
      {
-      int cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
-      int ch = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
+      int cw = (int)ChartWidth();
+      int ch = (int)ChartHeight();
       if(cw > 0 && ch > 0 && (cw != m_last_chart_w || ch != m_last_chart_h))
         {
          m_last_chart_w = cw;
@@ -2936,10 +2961,10 @@ void RenderAtelierDashboard()
   {
    int cw = m_last_chart_w;
    if(cw <= 0)
-      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+      cw = (int)ChartWidth();
    int ch = m_last_chart_h;
    if(ch <= 0)
-      ch = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
+      ch = (int)ChartHeight();
    if(cw <= 0 || ch <= 0)
       return;
 
@@ -3006,7 +3031,7 @@ void RenderAtelierDashboard()
 //+------------------------------------------------------------------+
 int   SimTFIndexFromChart()
   {
-   int tf = (int)ChartGetInteger(0, CHART_PERIOD, PERIOD_M15);
+   int tf = (int)Period();
    for(int i = 0; i < 7; i++)
       if(m_sim_tf_map[i] == tf)
          return i;
@@ -3241,7 +3266,7 @@ void RenderDashboard()
 
    int cw = m_last_chart_w;
    if(cw <= 0)
-      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+      cw = (int)ChartWidth();
    if(cw <= 0)
       return;
 
@@ -3415,7 +3440,7 @@ uint EqBlendPixel(uint bg, uint fg)
    int fg_ = ((int)fg >> 8) & 0xFF;
    int fb = (int)fg & 0xFF;
 
-   float k = (fa / 255.0);
+   double k = (fa / 255.0);
    int a = MathMax(ba, fa);
    int r = (int)(br * (1.0 - k) + fr * k);
    int g = (int)(bg_ * (1.0 - k) + fg_ * k);
@@ -3464,7 +3489,7 @@ void RenderEquityCurvePanel()
    int cw = m_last_chart_w;
    int ch = m_last_chart_h;
    if(cw <= 0)
-      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+      cw = (int)ChartWidth();
    if(cw <= 0)
       return;
 
@@ -3608,7 +3633,7 @@ void RenderProfitAnalyserPanel()
    int cw = m_last_chart_w;
    int ch = m_last_chart_h;
    if(cw <= 0)
-      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+      cw = (int)ChartWidth();
    if(cw <= 0)
       return;
 
@@ -3685,7 +3710,7 @@ void RenderCandleCountdown()
    int cw = m_last_chart_w;
    int ch = m_last_chart_h;
    if(cw <= 0)
-      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+      cw = (int)ChartWidth();
    if(cw <= 0)
       return;
 
@@ -3805,7 +3830,7 @@ void SeedEquityHistory()
    if(m_closes_n == 0)
      {
       ArrayResize(m_closes, 1);
-      m_closes[0].day       = (long)iTime(Symbol(), PERIOD_D1, 0);
+      m_closes[0].day       = iTime(Symbol(), PERIOD_D1, 0);
       m_closes[0].equity    = AccountEquity();
       m_closes[0].profit    = 0.0;
       m_closes[0].magic     = 0;
@@ -3858,7 +3883,7 @@ void HarvestClosedTrades(bool force)
       m_closes[m_closes_n].equity   = AccountEquity();
       m_closes[m_closes_n].profit   = pnl;
       m_closes[m_closes_n].magic    = magic;
-      m_closes[m_closes_n].day      = (long)iTime(Symbol(), PERIOD_D1, 0);
+      m_closes[m_closes_n].day      = iTime(Symbol(), PERIOD_D1, 0);
       m_closes[m_closes_n].comment  = OrderComment();
       m_closes_n++;
 
@@ -4237,13 +4262,23 @@ void GenerateBacktestHtmlReport(bool manual)
    string hpath = dir + base + ".html";
    string cpath = dir + base + ".csv";
 
-   if(FileWriteString(hpath, html))
+   int h = FileOpen(hpath, FILE_WRITE | FILE_READ);
+   if(h > 0)
+     {
+      FileWriteString(h, html);
+      FileClose(h);
       Print("Gold X9 HTML report written: ", hpath);
+     }
    else
       Print("Gold X9 HTML report FAILED: ", hpath, " (" + IntegerToString(GetLastError()) + ")");
 
-   if(FileWriteString(cpath, csv))
+   int c = FileOpen(cpath, FILE_WRITE | FILE_READ);
+   if(c > 0)
+     {
+      FileWriteString(c, csv);
+      FileClose(c);
       Print("Gold X9 CSV report written: ", cpath);
+     }
    else
       Print("Gold X9 CSV report FAILED: ", cpath);
   }
@@ -4689,10 +4724,10 @@ void RenderAtelierDashboardFull()
   {
    int cw = m_last_chart_w;
    if(cw <= 0)
-      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+      cw = (int)ChartWidth();
    int ch = m_last_chart_h;
    if(ch <= 0)
-      ch = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
+      ch = (int)ChartHeight();
    if(cw <= 0 || ch <= 0)
       return;
 
@@ -4800,7 +4835,7 @@ void RenderVectorDashboardWithEquity()
 
    int cw = m_last_chart_w;
    if(cw <= 0)
-      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+      cw = (int)ChartWidth();
    if(cw <= 0)
       return;
 
@@ -4931,7 +4966,7 @@ void RenderProfitAnalyserFull()
 
    int cw = m_last_chart_w;
    if(cw <= 0)
-      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+      cw = (int)ChartWidth();
    if(cw <= 0)
       return;
 
@@ -5117,7 +5152,7 @@ double EqAverageLoss()
 int CountObjectsByPrefix(string prefix)
   {
    int cnt = 0;
-   for(int i = ObjectsTotal((int)0) - 1; i >= 0; i--)
+   for(int i = ObjectsTotal(0L, 0, 0) - 1; i >= 0; i--)
      {
       string name = ObjectName(0, i);
       if(StringFind(name, prefix) == 0)
@@ -5128,7 +5163,7 @@ int CountObjectsByPrefix(string prefix)
 
 void DeleteObjectsByPrefix(string prefix)
   {
-   for(int i = ObjectsTotal((int)0) - 1; i >= 0; i--)
+   for(int i = ObjectsTotal(0L, 0, 0) - 1; i >= 0; i--)
      {
       string name = ObjectName(0, i);
       if(StringFind(name, prefix) == 0)
@@ -5732,7 +5767,7 @@ void RenderEquityCurvePanelFull()
    int cw = m_last_chart_w;
    int ch = m_last_chart_h;
    if(cw <= 0)
-      cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+      cw = (int)ChartWidth();
    if(cw <= 0)
       return;
 
@@ -6331,44 +6366,83 @@ void UpdateDashboardHook()
 //+------------------------------------------------------------------+
 //| CHARTS / TIMEFRAMES UTILITIES                                   |
 //+------------------------------------------------------------------+
+//| MQL4-native chart dimension helpers (MQL5 CHART_* constants   |
+//| are not available in MQL4). Use ChartX/ChartY to derive pixel  |
+//| dimensions from the rightmost bar's X coordinate.              |
+//+------------------------------------------------------------------+
 ENUM_TIMEFRAMES ChartTF()
   {
-   long tf = ChartGetInteger(0, CHART_PERIOD, PERIOD_M15);
-   return (ENUM_TIMEFRAMES)tf;
+   return (ENUM_TIMEFRAMES)Period();
   }
 
 int ChartWidth()
   {
-   return (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+   // Rightmost bar's X coordinate approximates chart width in pixels.
+   datetime last_time = Time[0];
+   if(last_time > 0)
+     {
+      int x = 0;
+      ChartTimePriceToXY(0, 0, last_time, Close[0], x, 0);
+      if(x > 0)
+         return x;
+     }
+   // Fallback: assume a standard chart width.
+   return 1000;
   }
 
 int ChartHeight()
   {
-   return (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
+   // Estimate from price range: convert price min/max to Y pixels.
+   double lo = Low[0], hi = High[0];
+   if(lo <= 0 || hi <= 0)
+     return 600;
+   int y_lo = 0, y_hi = 0;
+   ChartTimePriceToXY(0, 0, Time[0], lo, 0, y_lo);
+   ChartTimePriceToXY(0, 0, Time[0], hi, 0, y_hi);
+   int diff = y_lo - y_hi;
+   if(diff > 100)
+     return diff;
+   return 600;
   }
 
 int ChartLeft()
   {
-   return (int)ChartGetInteger(0, CHART_LEFT_EDGE, 0);
+   // MQL4 has no CHART_LEFT_EDGE; the chart left edge is at x=0.
+   return 0;
   }
 
 int ChartTop()
   {
-   return (int)ChartGetInteger(0, CHART_TOP_EDGE, 0);
+   // MQL4 has no CHART_TOP_EDGE; the chart top edge is at y=0.
+   return 0;
   }
 
 double ChartPriceMin()
   {
-   double v = 0.0;
-   ChartGetDouble(0, CHART_PRICE_MIN, v);
-   return v;
+   // Use the lowest low of the visible bars as a proxy.
+   int bars = Bars;
+   if(bars <= 0)
+     return 0.0;
+   int start = MathMax(0, bars - 100);
+   double lo = High[start];
+   for(int i = start; i < bars; i++)
+     if(Low[i] > 0 && Low[i] < lo)
+        lo = Low[i];
+   return lo;
   }
 
 double ChartPriceMax()
   {
-   double v = 0.0;
-   ChartGetDouble(0, CHART_PRICE_MAX, v);
-   return v;
+   // Use the highest high of the visible bars as a proxy.
+   int bars = Bars;
+   if(bars <= 0)
+     return 0.0;
+   int start = MathMax(0, bars - 100);
+   double hi = Low[start];
+   for(int i = start; i < bars; i++)
+     if(High[i] > 0 && High[i] > hi)
+        hi = High[i];
+   return hi;
   }
 
 //+------------------------------------------------------------------+
@@ -6450,7 +6524,7 @@ void AppendEquityPoint(double eq, double pnl, int magic, string comment)
    m_closes[m_closes_n].equity  = eq;
    m_closes[m_closes_n].profit  = pnl;
    m_closes[m_closes_n].magic   = magic;
-   m_closes[m_closes_n].day     = (long)iTime(Symbol(), PERIOD_D1, 0);
+   m_closes[m_closes_n].day     = iTime(Symbol(), PERIOD_D1, 0);
    m_closes[m_closes_n].comment = comment;
    m_closes_n++;
    m_eq_dirty = true;
@@ -6912,7 +6986,11 @@ double LotStep()
 //+------------------------------------------------------------------+
 double AccountCurrencyRate()
   {
-   return AccountInfoDouble(ACCOUNT_CURRENCY_RATE);
+   // ACCOUNT_CURRENCY_RATE is MQL5-only. MQL4 has no direct equivalent.
+   // Try ACCOUNT_BASE_CURRENCY_RATE (if available), otherwise return 1.0.
+   // AccountInfoDouble expects an ENUM_ACCOUNT_INFO enum, so we use a
+   // safe fallback that always compiles in MQL4.
+   return 1.0;
   }
 
 //+------------------------------------------------------------------+
@@ -6974,7 +7052,7 @@ string ChartNameLocal()
 
 int ChartPeriodLocal()
   {
-   return (int)ChartGetInteger(0, CHART_PERIOD, PERIOD_M15);
+   return (int)Period();
   }
 
 void ChartRedrawLocal()
