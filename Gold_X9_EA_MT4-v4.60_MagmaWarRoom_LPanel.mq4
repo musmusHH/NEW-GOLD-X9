@@ -644,6 +644,31 @@ int StringRfind(string text, string sub)
    return -1;
   }
 
+//| StringReplace is not available in this MT4 build.                |
+//| Implemented locally: replace all occurrences of old with new.    |
+string StringReplace(string text, string old, string new)
+  {
+   if(StringLen(old) == 0)
+     return text;
+   string result = "";
+   int pos = 0;
+   int text_len = StringLen(text);
+   int old_len = StringLen(old);
+   while(pos < text_len)
+     {
+      int found = StringFind(text, old, pos);
+      if(found < 0)
+        {
+         result = result + StringSubstr(text, pos, text_len - pos);
+         break;
+        }
+      result = result + StringSubstr(text, pos, found - pos);
+      result = result + new;
+      pos = found + old_len;
+     }
+   return result;
+  }
+
 //+------------------------------------------------------------------+
 //| Analysis filters: "2,3,9" / "11,12,19" CSV parsing                |
 //+------------------------------------------------------------------+
@@ -4193,7 +4218,7 @@ string BuildHtmlReport()
 
    html += "<h1>Gold X9 Aurum Command</h1>\n";
    html += "<div class=\"sub\">MT4 v5.34 &middot; " + EscHtml(ChartName()) + " &middot; magic " + IntegerToString(InpMagicNumber) +
-           " &middot; generated " + IntegerToString(TimeToString(TimeCurrent(), TIME_DATE | TIME_SECONDS)) + "</div>\n";
+           " &middot; generated " + TimeToString(TimeCurrent(), TIME_DATE | TIME_SECONDS) + "</div>\n";
 
    html += "<div class=\"grid\">\n";
    html += "<div class=\"card\"><div class=\"k\">Balance</div><div class=\"v\">" + DoubleToString(AccountBalance(), 2) + "</div></div>\n";
@@ -5152,7 +5177,7 @@ double EqAverageLoss()
 int CountObjectsByPrefix(string prefix)
   {
    int cnt = 0;
-   for(int i = ObjectsTotal(0L, 0, 0) - 1; i >= 0; i--)
+   for(int i = ObjectsTotal((long)0, 0, 0) - 1; i >= 0; i--)
      {
       string name = ObjectName(0, i);
       if(StringFind(name, prefix) == 0)
@@ -5163,7 +5188,7 @@ int CountObjectsByPrefix(string prefix)
 
 void DeleteObjectsByPrefix(string prefix)
   {
-   for(int i = ObjectsTotal(0L, 0, 0) - 1; i >= 0; i--)
+   for(int i = ObjectsTotal((long)0, 0, 0) - 1; i >= 0; i--)
      {
       string name = ObjectName(0, i);
       if(StringFind(name, prefix) == 0)
@@ -5720,7 +5745,7 @@ bool ChartTimeFromBarTime(long &t1, long &t2, double &p1, double &p2, datetime b
 
 datetime BarTimeToDatetime(long bar_time)
   {
-   return TimeToLong(bar_time);
+   return (datetime)bar_time;
   }
 
 long DatetimeToBarTime(datetime t)
@@ -6381,8 +6406,8 @@ int ChartWidth()
    datetime last_time = Time[0];
    if(last_time > 0)
      {
-      int x = 0;
-      ChartTimePriceToXY(0, 0, last_time, Close[0], x, 0);
+      int x = 0, y_unused = 0;
+      ChartTimePriceToXY(0, 0, last_time, Close[0], x, y_unused);
       if(x > 0)
          return x;
      }
@@ -6396,9 +6421,9 @@ int ChartHeight()
    double lo = Low[0], hi = High[0];
    if(lo <= 0 || hi <= 0)
      return 600;
-   int y_lo = 0, y_hi = 0;
-   ChartTimePriceToXY(0, 0, Time[0], lo, 0, y_lo);
-   ChartTimePriceToXY(0, 0, Time[0], hi, 0, y_hi);
+   int y_lo = 0, y_hi = 0, x_unused = 0;
+   ChartTimePriceToXY(0, 0, Time[0], lo, x_unused, y_lo);
+   ChartTimePriceToXY(0, 0, Time[0], hi, x_unused, y_hi);
    int diff = y_lo - y_hi;
    if(diff > 100)
      return diff;
