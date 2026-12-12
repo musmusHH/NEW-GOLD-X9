@@ -4007,9 +4007,9 @@ string ReportBaseName()
          }
      }
    // keep it ASCII
-   sym = StringReplace(sym, "-", "_");
-   sym = StringReplace(sym, ".", "_");
-   sym = StringReplace(sym, " ", "_");
+   StringReplace(sym, "-", "_");
+   StringReplace(sym, ".", "_");
+   StringReplace(sym, " ", "_");
 
    return "GoldX9_Aurum_" + sym + "_" + IntegerToString(InpMagicNumber);
   }
@@ -4029,10 +4029,10 @@ string ReportDir()
 
 string EscHtml(string s)
   {
-   s = StringReplace(s, "&", "&amp;");
-   s = StringReplace(s, "<", "&lt;");
-   s = StringReplace(s, ">", "&gt;");
-   s = StringReplace(s, "\"", "&quot;");
+   StringReplace(s, "&", "&amp;");
+   StringReplace(s, "<", "&lt;");
+   StringReplace(s, ">", "&gt;");
+   StringReplace(s, "\"", "&quot;");
    return s;
   }
 
@@ -5432,15 +5432,15 @@ double DailyStartEquity()
 //+------------------------------------------------------------------+
 string SanitizeFileName(string s)
   {
-   s = StringReplace(s, "/", "_");
-   s = StringReplace(s, "\\", "_");
-   s = StringReplace(s, ":", "_");
-   s = StringReplace(s, "*", "_");
-   s = StringReplace(s, "?", "_");
-   s = StringReplace(s, "\"", "_");
-   s = StringReplace(s, "<", "_");
-   s = StringReplace(s, ">", "_");
-   s = StringReplace(s, "|", "_");
+   StringReplace(s, "/", "_");
+   StringReplace(s, "\\", "_");
+   StringReplace(s, ":", "_");
+   StringReplace(s, "*", "_");
+   StringReplace(s, "?", "_");
+   StringReplace(s, "\"", "_");
+   StringReplace(s, "<", "_");
+   StringReplace(s, ">", "_");
+   StringReplace(s, "|", "_");
    return s;
   }
 
