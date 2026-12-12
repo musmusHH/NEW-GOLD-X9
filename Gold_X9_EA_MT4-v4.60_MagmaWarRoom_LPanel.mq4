@@ -137,6 +137,8 @@ double            m_eq_hi, m_eq_lo, m_eq_dd_pct;
 //--- GUI Object Prefix
 #define GUI_PREFIX "GoldX9_GUI_"
 #define SWING_PREFIX "GoldX9_SWING_"
+//--- Aurum image asset folder (MT4 terminal path)
+#define AURUM_PATH "C:\Users\DZTrader\AppData\Roaming\MetaQuotes\Terminal\50CA3DFB510CC5A8F28B48D1BF2A5702\MQL4\Images\GoldX9_Aurum"
 
 //--- Theme colors (vivid, MT4-safe flat colors)
 #define CLR_POSITIVE   C'0,255,140'
@@ -248,10 +250,7 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
      {
       m_show_swing_lines = !m_show_swing_lines;
       ObjectSetInteger(0, sparam, OBJPROP_STATE, false);
-      if(!m_show_swing_lines)
-         ObjectsDeleteAll(0, SWING_PREFIX);
-      else
-         RenderSwingLines();
+      ObjectsDeleteAll(0, SWING_PREFIX);
       RenderDashboard();
      }
    else if(sparam == GUI_PREFIX + "BtnCloseAll")
@@ -524,9 +523,6 @@ void OnTick()
          ProcessStrategy(i, m_strategies[i], magic);
         }
      }
-
-   if(can_render && m_show_swing_lines && (TimeCurrent() - m_last_panel_update >= 1))
-      RenderSwingLines();
 
    if(can_render && InpShowPanel && (TimeCurrent() - m_last_panel_update >= 1))
      {
@@ -1277,115 +1273,89 @@ void DrawSwingHLine(string name, double price, color clr, string tooltip)
 //+------------------------------------------------------------------+
 //| On-Chart Visual Dashboard Rendering Engine (MQL4)                |
 //+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
+//| Aurum asset helpers                                             |
+//+------------------------------------------------------------------+
+string AurumFile(string name)
+  {
+   return(AURUM_PATH + "\\" + name);
+  }
+
+void CreateOrUpdateBitmap(string name, string file, int x, int y, int w, int h, bool clickable)
+  {
+   if(ObjectFind(0, name) < 0)
+      {
+      ObjectCreate(0, name, OBJ_BITMAP_LABEL, 0, 0, 0);
+      ObjectSetInteger(0, name, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+      ObjectSetInteger(0, name, OBJPROP_BACK, false);
+      ObjectSetInteger(0, name, OBJPROP_SELECTABLE, clickable);
+      ObjectSetInteger(0, name, OBJPROP_HIDDEN, false);
+      }
+   ObjectSetString(0, name, OBJPROP_BMPFILE, file);
+   ObjectSetInteger(0, name, OBJPROP_XDISTANCE, x);
+   ObjectSetInteger(0, name, OBJPROP_YDISTANCE, y);
+   ObjectSetInteger(0, name, OBJPROP_XSIZE, w);
+   ObjectSetInteger(0, name, OBJPROP_YSIZE, h);
+  }
+
+//+------------------------------------------------------------------+
+//| On-Chart Visual Dashboard - Aurum Ring Layout                    |
+//+------------------------------------------------------------------+
 void RenderDashboard()
   {
-   //--- L-shaped layout: vertical arm (left) + bottom base
-   int vw = 300;
-   int vh = 430;
    int cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS);
+   int ch = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS);
    if(cw <= 0) cw = 800;
-   int bw = cw - 280;
-   if(bw < 360) bw = 360;
-   if(bw > 880) bw = 880;
-   int bh = 130;
-
-   int x  = InpPanelX;
-   int y  = InpPanelY;
-   int bx = x;
-   int by = y + vh + 6;
+   if(ch <= 0) ch = 600;
+   if(cw < 440) cw = 440;
+   if(ch < 380) ch = 380;
+   int x = 4;
 
    //--- Minimized view
    if(m_panel_minimized)
-     {
-      CreateOrUpdateRect(GUI_PREFIX + "Bg", x, y, vw, 34, InpPanelBgColor, InpPanelHeaderColor);
-      CreateOrUpdateRect(GUI_PREFIX + "Accent", x, y, vw, 3, InpPanelHeaderColor, InpPanelHeaderColor);
-      CreateOrUpdateText(GUI_PREFIX + "Title", "MAGMA WAR ROOM PRO - GOLD X9", x + 10, y + 9, InpPanelHeaderColor, 10, true, "Segoe UI");
+      {
+      CreateOrUpdateRect(GUI_PREFIX + "Bg", x, 4, cw - 8, 34, C'17,17,23', C'38,38,46');
+      CreateOrUpdateText(GUI_PREFIX + "Title", "MAGMA WAR ROOM PRO - GOLD X9", x + 12, 12, C'e6,e6,ea', 9, true, "Segoe UI");
       bool halted = (m_daily_halted || m_total_halted);
       string mini_stat = halted ? "HALTED" : (m_user_paused ? "PAUSED" : "LIVE");
       color  mini_clr  = halted ? CLR_NEGATIVE : (m_user_paused ? CLR_WARNING : CLR_POSITIVE);
-      CreateOrUpdateText(GUI_PREFIX + "MiniStat", mini_stat, x + vw - 58, y + 10, mini_clr, 9, true, "Segoe UI");
-      CreateOrUpdateButton(GUI_PREFIX + "BtnMin", "+", x + vw - 26, y + 7, 20, 20, CLR_BTN_BG, InpPanelHeaderColor, 10);
+      CreateOrUpdateText(GUI_PREFIX + "MiniStat", mini_stat, x + cw - 130, 13, mini_clr, 9, true, "Segoe UI");
+      CreateOrUpdateBitmap(GUI_PREFIX + "BtnMin", AurumFile("btn_min.png"), cw - 34, 6, 26, 22, true);
       ChartRedraw(0);
       return;
-     }
+      }
 
-   double equity = AccountEquity();
-   UpdateEquityCurve();
+   color frame_bg = C'17,17,23';
+   color border    = C'38,38,46';
+   int top_h = 50, bot_h = 74, side_w = 232;
 
-   //================ VERTICAL ARM (left edge) ======================
-   CreateOrUpdateRect(GUI_PREFIX + "VBg", x, y, vw, vh, InpPanelBgColor, CLR_BORDER);
-   CreateOrUpdateRect(GUI_PREFIX + "VAccent", x, y, vw, 3, InpPanelHeaderColor, InpPanelHeaderColor);
+   //--- Ring frame background
+   CreateOrUpdateRect(GUI_PREFIX + "FrameTop", x, 4, cw - 8, top_h, frame_bg, border);
+   CreateOrUpdateRect(GUI_PREFIX + "FrameBot", x, ch - bot_h, cw - 8, bot_h, frame_bg, border);
+   CreateOrUpdateRect(GUI_PREFIX + "FrameL", x, 4 + top_h, side_w, ch - top_h - bot_h, frame_bg, border);
+   CreateOrUpdateRect(GUI_PREFIX + "FrameR", cw - 8 - side_w, 4 + top_h, side_w, ch - top_h - bot_h, frame_bg, border);
 
-   CreateOrUpdateText(GUI_PREFIX + "Title", "MAGMA WAR ROOM PRO - GOLD X9", x + 10, y + 9, InpPanelHeaderColor, 10, true, "Segoe UI");
-   CreateOrUpdateText(GUI_PREFIX + "Ver", "v4.60", x + vw - 38, y + 10, InpPanelMutedColor, 7, false, "Consolas");
-   CreateOrUpdateButton(GUI_PREFIX + "BtnMin", "-", x + vw - 24, y + 6, 16, 14, CLR_BTN_BG, InpPanelTextColor, 9);
-
-   //--- status strip
-   int sy = y + 26;
+   //--- Header badge + status
+   CreateOrUpdateBitmap(GUI_PREFIX + "Header", AurumFile("header_badge.png"), x + 8, 8, 300, 42, false);
+   CreateOrUpdateBitmap(GUI_PREFIX + "StatusPill", AurumFile("status_pill.png"), x + 316, 16, 220, 26, false);
    string status_str = "LIVE ENGINE";
    color  status_clr = CLR_POSITIVE;
-   if(m_total_halted)       { status_str = "TOTAL DD HALTED"; status_clr = CLR_NEGATIVE; }
-   else if(m_daily_halted)  { status_str = "DAILY DD HALTED"; status_clr = CLR_NEGATIVE; }
-   else if(m_user_paused)   { status_str = "PAUSED";          status_clr = CLR_WARNING;  }
-   CreateOrUpdateRect(GUI_PREFIX + "StatusCard", x + 6, sy, vw - 12, 22, CLR_CARD2, CLR_BORDER);
-   CreateOrUpdateText(GUI_PREFIX + "StatusTxt", "* " + status_str, x + 12, sy + 6, status_clr, 8, true, "Segoe UI");
-
-   //--- market line
-   int my = sy + 26;
+   if(m_total_halted)      { status_str = "TOTAL DD HALTED"; status_clr = CLR_NEGATIVE; }
+   else if(m_daily_halted) { status_str = "DAILY DD HALTED"; status_clr = CLR_NEGATIVE; }
+   else if(m_user_paused)  { status_str = "PAUSED";          status_clr = CLR_WARNING;  }
+   CreateOrUpdateText(GUI_PREFIX + "StatusTxt", "* " + status_str, x + 324, 23, status_clr, 9, true, "Segoe UI");
    double spread_points = (Ask - Bid) / Point;
-   color spread_clr = (spread_points <= InpMaxSpreadPoints) ? InpPanelTextColor : CLR_NEGATIVE;
-   CreateOrUpdateText(GUI_PREFIX + "SpreadTxt", StringFormat("SPREAD %.0f/%.0f", spread_points, InpMaxSpreadPoints), x + 8, my, spread_clr, 7, (spread_points > InpMaxSpreadPoints), "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "PosTxt", StringFormat("POS %d/%d", CountTotalEAOpenPositions(), InpMaxOpenPositions), x + 118, my, InpPanelTextColor, 7, true, "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "TimeTxt", TimeToString(TimeCurrent(), TIME_SECONDS), x + 182, my, InpPanelMutedColor, 7, false, "Consolas");
+   color spread_clr = (spread_points <= InpMaxSpreadPoints) ? C'e6,e6,ea' : CLR_NEGATIVE;
+   CreateOrUpdateText(GUI_PREFIX + "SpreadTxt", StringFormat("Spread %.0f/%.0f", spread_points, InpMaxSpreadPoints), x + 560, 23, spread_clr, 8, spread_points > InpMaxSpreadPoints, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "PosTxt", StringFormat("Pos %d/%d", CountTotalEAOpenPositions(), InpMaxOpenPositions), x + 700, 23, C'c8,c8,d0', 8, true, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "TimeTxt", TimeToString(TimeCurrent(), TIME_SECONDS), x + cw - 150, 23, C'9a,9a,a6', 8, false, "Consolas");
 
-   //--- 9 strategy cards (stacked)
-   int cards_y = my + 16;
-   int cards_area = vh - (cards_y - y) - 6;
-   int card_h = (cards_area - 8 * 3) / 9;
-   if(card_h < 34) card_h = 34;
-
-   for(int i = 0; i < 9; i++)
-     {
-      int cy = cards_y + i * (card_h + 3);
-      string st_label = "OFF";
-      color  st_color = CLR_MUTED;
-      double strat_pl = 0.0;
-      GetStrategyLiveStatus(i, st_label, st_color, strat_pl);
-
-      color cell_bg = C'24,28,40';
-      color cell_border = CLR_BORDER;
-      if(st_label == "BUY" || st_label == "TRAIL" || st_label == "BE") { cell_bg = C'12,55,32'; cell_border = C'0,210,110'; }
-      else if(st_label == "SELL" || st_label == "SALV") { cell_bg = C'58,18,20'; cell_border = C'240,70,70'; }
-      else if(StringFind(st_label, "PEND") == 0) { cell_bg = C'55,42,12'; cell_border = C'245,180,0'; }
-      else if(st_label == "WAIT") { cell_bg = C'28,32,44'; cell_border = CLR_BORDER; }
-      else if(st_label == "OFF") { cell_bg = C'20,24,34'; cell_border = C'70,80,100'; }
-
-      CreateOrUpdateRect(StringFormat("%sCell%d", GUI_PREFIX, i), x + 6, cy, vw - 12, card_h, cell_bg, cell_border);
-      CreateOrUpdateRect(StringFormat("%sLED%d", GUI_PREFIX, i), x + 6, cy, 3, card_h, st_color, st_color);
-
-      string tf_name = TFToString(m_strategies[i].tf);
-      CreateOrUpdateText(StringFormat("%sS%d_ID", GUI_PREFIX, i), StringFormat("S%d %s", m_strategies[i].id, tf_name), x + 13, cy + 4, InpPanelTextColor, 9, true, "Segoe UI");
-      CreateOrUpdateText(StringFormat("%sS%d_ST", GUI_PREFIX, i), st_label, x + vw - 6 - 46, cy + 5, st_color, 9, true, "Segoe UI");
-
-      string sl_tp = StringFormat("SL %.2f%% TP %.2f%%", m_strategies[i].stop_loss_pct, m_strategies[i].take_profit_pct);
-      double rr = (m_strategies[i].stop_loss_pct > 0.0) ? (m_strategies[i].take_profit_pct / m_strategies[i].stop_loss_pct) : 0.0;
-      CreateOrUpdateText(StringFormat("%sS%d_SL", GUI_PREFIX, i), sl_tp, x + 13, cy + 18, InpPanelMutedColor, 8, false, "Consolas");
-      CreateOrUpdateText(StringFormat("%sS%d_RR", GUI_PREFIX, i), StringFormat("RR %.1f", rr), x + 158, cy + 18, InpPanelTextColor, 8, true, "Consolas");
-
-      string pl_txt = (st_label == "BUY" || st_label == "SELL" || st_label == "BE" || st_label == "TRAIL" || st_label == "SALV")
-                      ? StringFormat("%s$%.2f", (strat_pl >= 0 ? "+" : ""), strat_pl)
-                      : " ";
-      color pl_clr = (strat_pl > 0) ? CLR_POSITIVE : (strat_pl < 0 ? CLR_NEGATIVE : InpPanelMutedColor);
-      CreateOrUpdateText(StringFormat("%sS%d_PL", GUI_PREFIX, i), pl_txt, x + 13, cy + 31, pl_clr, 8, (strat_pl != 0), "Consolas");
-     }
-
-   //================ BOTTOM BASE (horizontal) ======================
-   CreateOrUpdateRect(GUI_PREFIX + "BBg", bx, by, bw, bh, InpPanelBgColor, CLR_BORDER);
-   CreateOrUpdateRect(GUI_PREFIX + "BAccent", bx, by, bw, 3, InpPanelHeaderColor, InpPanelHeaderColor);
-
-   int left_w = (bw * 52) / 100;
-   if(left_w < 220) left_w = 220;
-
+   //--- Left column: CAPITAL & RISK + EQUITY CURVE
+   int lx = x + 8;
+   int ly = 4 + top_h + 8;
+   CreateOrUpdateBitmap(GUI_PREFIX + "CardCap", AurumFile("card_capital.png"), lx, ly, 220, 130, false);
+   double equity = AccountEquity();
+   UpdateEquityCurve();
    double balance = AccountBalance();
    double margin  = AccountMargin();
    double free_margin = AccountFreeMargin();
@@ -1394,82 +1364,94 @@ void RenderDashboard()
    double today_realized = 0.0;
    int today_wins = 0, today_losses = 0;
    GetTodayStats(today_realized, today_wins, today_losses);
+   int cx1 = lx + 10, cx2 = lx + 120;
+   int ry1 = ly + 26, ry2 = ly + 40, ry3 = ly + 54, ry4 = ly + 72;
+   CreateOrUpdateText(GUI_PREFIX + "BalLbl", "Balance", cx1, ry1, C'9a,9a,a6', 8, false, "Segoe UI");
+   CreateOrUpdateText(GUI_PREFIX + "BalVal", StringFormat("$%.2f", balance), cx1 + 44, ry1, C'e6,e6,ea', 8, true, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "EqLbl", "Equity", cx2, ry1, C'9a,9a,a6', 8, false, "Segoe UI");
+   CreateOrUpdateText(GUI_PREFIX + "EqVal", StringFormat("$%.2f", equity), cx2 + 36, ry1, C'e6,e6,ea', 8, true, "Consolas");
+   color flt_clr = (floating_profit > 0) ? CLR_POSITIVE : (floating_profit < 0 ? CLR_NEGATIVE : C'e6,e6,ea');
+   CreateOrUpdateText(GUI_PREFIX + "FltLbl", "Floating", cx1, ry2, C'9a,9a,a6', 8, false, "Segoe UI");
+   CreateOrUpdateText(GUI_PREFIX + "FltVal", StringFormat("%s$%.2f (%+.2f%%)", (floating_profit >= 0 ? "+" : ""), floating_profit, floating_pct), cx1 + 44, ry2, flt_clr, 8, floating_profit != 0, "Consolas");
+   color day_clr = (today_realized > 0) ? CLR_POSITIVE : (today_realized < 0 ? CLR_NEGATIVE : C'e6,e6,ea');
+   CreateOrUpdateText(GUI_PREFIX + "DayLbl", "Today", cx2, ry2, C'9a,9a,a6', 8, false, "Segoe UI");
+   CreateOrUpdateText(GUI_PREFIX + "DayVal", StringFormat("%s$%.2f (%dW/%dL)", (today_realized >= 0 ? "+" : ""), today_realized, today_wins, today_losses), cx2 + 36, ry2, day_clr, 8, today_realized != 0, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "MgLbl", "Margin", cx1, ry3, C'9a,9a,a6', 8, false, "Segoe UI");
+   CreateOrUpdateText(GUI_PREFIX + "MgVal", StringFormat("$%.2f", margin), cx1 + 44, ry3, C'c8,c8,d0', 8, false, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "FrLbl", "Free", cx2, ry3, C'9a,9a,a6', 8, false, "Segoe UI");
+   CreateOrUpdateText(GUI_PREFIX + "FrVal", StringFormat("$%.2f", free_margin), cx2 + 36, ry3, C'c8,c8,d0', 8, false, "Consolas");
+   CreateOrUpdateText(GUI_PREFIX + "CfgLbl", StringFormat("OCO:%s CD:%dm EXP:%.0fh RND:%s", (InpCancelOppositePend ? "ON" : "OFF"), InpCooldownMinutes, InpPendingExpiryHours, (InpEnableRandomizer ? "ON" : "OFF")), cx1, ry4, C'7a,7a,86', 7, false, "Consolas");
 
-   CreateOrUpdateText(GUI_PREFIX + "CapHdr", "CAPITAL & RISK", bx + 10, by + 8, InpPanelHeaderColor, 8, true, "Segoe UI");
+   //--- Equity curve card
+   int eqy = ly + 130 + 8;
+   CreateOrUpdateBitmap(GUI_PREFIX + "CardEq", AurumFile("card_equity.png"), lx, eqy, 220, 160, false);
+   CreateOrUpdateText(GUI_PREFIX + "EqCurVal", StringFormat("Equity  $%.2f", equity), lx + 10, eqy + 26, C'e6,e6,ea', 8, true, "Consolas");
+   RenderEquityCurve(lx + 10, eqy + 38, 200, 110);
 
-   int stat_y = by + 22;
-   int col_w = (left_w - 20) / 4;
-   CreateOrUpdateText(GUI_PREFIX + "BalLbl", "BALANCE", bx + 10, stat_y, InpPanelMutedColor, 8, false, "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "BalVal", StringFormat("$%.2f", balance), bx + 10, stat_y + 11, InpPanelTextColor, 10, true, "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "EqLbl", "EQUITY", bx + 10 + col_w, stat_y, InpPanelMutedColor, 8, false, "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "EqVal", StringFormat("$%.2f", equity), bx + 10 + col_w, stat_y + 11, InpPanelTextColor, 10, true, "Consolas");
-   color flt_clr = (floating_profit > 0) ? CLR_POSITIVE : (floating_profit < 0 ? CLR_NEGATIVE : InpPanelTextColor);
-   CreateOrUpdateText(GUI_PREFIX + "FltLbl", "FLOATING", bx + 10 + 2 * col_w, stat_y, InpPanelMutedColor, 8, false, "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "FltVal", StringFormat("%s$%.2f %+.2f%%", (floating_profit >= 0 ? "+" : ""), floating_profit, floating_pct), bx + 10 + 2 * col_w, stat_y + 11, flt_clr, 8, true, "Consolas");
-   color day_clr = (today_realized > 0) ? CLR_POSITIVE : (today_realized < 0 ? CLR_NEGATIVE : InpPanelTextColor);
-   CreateOrUpdateText(GUI_PREFIX + "DayLbl", "TODAY", bx + 10 + 3 * col_w, stat_y, InpPanelMutedColor, 8, false, "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "DayVal", StringFormat("%s$%.2f %dW/%dL", (today_realized >= 0 ? "+" : ""), today_realized, today_wins, today_losses), bx + 10 + 3 * col_w, stat_y + 11, day_clr, 8, true, "Consolas");
+   //--- Right column: STRATEGY BATTLEFIELD
+   int rxp = cw - 8 - side_w + 8;
+   int ryp = 4 + top_h + 8;
+   CreateOrUpdateBitmap(GUI_PREFIX + "CardStrat", AurumFile("card_strategy.png"), rxp, ryp, 220, 280, false);
+   int active_cnt = 0;
+   for(int i = 0; i < 9; i++) if(m_strategies[i].active) active_cnt++;
+   CreateOrUpdateText(GUI_PREFIX + "StratHdr", StringFormat("STRATEGY BATTLEFIELD  (%d/9 ACTIVE)", active_cnt), rxp + 10, ryp + 28, C'9a,9a,a6', 7, true, "Segoe UI");
+   int gx = rxp + 10, gy = ryp + 40;
+   int cell_w = 64, cell_h = 46, gap = 6;
+   for(int i = 0; i < 9; i++)
+      {
+      int row = i / 3, col = i % 3;
+      int cxx = gx + col * (cell_w + gap);
+      int cyy = gy + row * (cell_h + gap);
+      CreateOrUpdateBitmap(StringFormat("%sCell%d", GUI_PREFIX, i), AurumFile("cell_strategy.png"), cxx, cyy, cell_w, cell_h, false);
+      string st_label = "OFF";
+      color  st_color = C'9a,9a,a6';
+      double strat_pl = 0.0;
+      GetStrategyLiveStatus(i, st_label, st_color, strat_pl);
+      CreateOrUpdateText(StringFormat("%sS%d_ID", GUI_PREFIX, i), StringFormat("S%d", m_strategies[i].id), cxx + 6, cyy + 4, C'e6,e6,ea', 8, true, "Segoe UI");
+      CreateOrUpdateText(StringFormat("%sS%d_TF", GUI_PREFIX, i), TFToString(m_strategies[i].tf), cxx + 24, cyy + 5, C'7a,7a,86', 7, false, "Consolas");
+      CreateOrUpdateText(StringFormat("%sS%d_ST", GUI_PREFIX, i), st_label, cxx + 6, cyy + 20, st_color, 8, true, "Segoe UI");
+      string pl_txt = (st_label == "BUY" || st_label == "SELL" || st_label == "BE" || st_label == "TRAIL" || st_label == "SALV")
+                      ? StringFormat("%s$%.2f", (strat_pl >= 0 ? "+" : ""), strat_pl)
+                      : " ";
+      color pl_clr = (strat_pl > 0) ? CLR_POSITIVE : (strat_pl < 0 ? CLR_NEGATIVE : C'7a,7a,86');
+      CreateOrUpdateText(StringFormat("%sS%d_PL", GUI_PREFIX, i), pl_txt, cxx + 6, cyy + 34, pl_clr, 7, strat_pl != 0, "Consolas");
+      }
 
-   double daily_dd = (m_initial_daily_equity > 0) ? MathMax(0.0, ((m_initial_daily_equity - equity) / m_initial_daily_equity) * 100.0) : 0.0;
-   double ref_peak = MathMax(m_peak_equity, balance);
-   double total_dd = (ref_peak > 0) ? MathMax(0.0, ((ref_peak - equity) / ref_peak) * 100.0) : 0.0;
-   double daily_rem = MathMax(0.0, m_initial_daily_equity * (InpMaxDailyDDPercent - daily_dd) / 100.0);
-   double total_rem = MathMax(0.0, ref_peak * (InpMaxTotalDDPercent - total_dd) / 100.0);
-   int dd_y = stat_y + 34;
-   CreateOrUpdateText(GUI_PREFIX + "DDLbl", "DAILY DD", bx + 10, dd_y, InpPanelMutedColor, 7, false, "Consolas");
-   DrawProgressBar(GUI_PREFIX + "DailyDD", bx + 70, dd_y, left_w - 90, "DAILY DD", daily_dd, InpMaxDailyDDPercent, daily_rem);
-   int dd_y2 = dd_y + 22;
-   CreateOrUpdateText(GUI_PREFIX + "TDDLbl", "HWM DD", bx + 10, dd_y2, InpPanelMutedColor, 7, false, "Consolas");
-   DrawProgressBar(GUI_PREFIX + "TotalDD", bx + 70, dd_y2, left_w - 90, "HWM DD", total_dd, InpMaxTotalDDPercent, total_rem);
-
-   int eq_y = dd_y2 + 24;
-   CreateOrUpdateText(GUI_PREFIX + "EqCurveLbl", "EQUITY CURVE", bx + 10, eq_y, InpPanelHeaderColor, 7, true, "Segoe UI");
-   CreateOrUpdateText(GUI_PREFIX + "EqCurveVal", StringFormat("HI $%.2f  LO $%.2f  DD %.2f%%", m_eq_hi, m_eq_lo, m_eq_dd_pct), bx + 82, eq_y, InpPanelTextColor, 8, false, "Consolas");
-   int mf_y = eq_y + 16;
-   CreateOrUpdateText(GUI_PREFIX + "MfLbl", "MARGIN", bx + 10, mf_y, InpPanelMutedColor, 7, false, "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "MfVal", StringFormat("$%.2f", margin), bx + 70, mf_y, InpPanelTextColor, 8, false, "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "FrLbl", "FREE", bx + 185, mf_y, InpPanelMutedColor, 7, false, "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "FrVal", StringFormat("$%.2f", free_margin), bx + 245, mf_y, InpPanelTextColor, 8, false, "Consolas");
-
-   //--- right: rapid action buttons
-   int rx = bx + left_w + 8;
-   int rw = bw - left_w - 16;
-   CreateOrUpdateText(GUI_PREFIX + "ActHdr", "RAPID ACTIONS", rx, by + 8, InpPanelHeaderColor, 8, true, "Segoe UI");
-
-   int row1 = by + 22;
-   int row2 = by + 48;
-   int row3 = by + 74;
-   int b4w = (rw - 3 * 4) / 4;
-   int b4h = 22;
-   int bx4 = rx;
-   int gapb = 4;
-
-   string pause_lbl = m_user_paused ? "RESUME" : "PAUSE";
-   color pause_fg = m_user_paused ? CLR_POSITIVE : CLR_WARNING;
-   CreateOrUpdateButton(GUI_PREFIX + "BtnPause", pause_lbl, bx4 + 0 * (b4w + gapb), row1, b4w, b4h, CLR_BTN_BG, pause_fg, 8);
-   CreateOrUpdateButton(GUI_PREFIX + "BtnLevels", m_show_swing_lines ? "LVLS ON" : "LVLS OFF", bx4 + 1 * (b4w + gapb), row1, b4w, b4h, CLR_BTN_BG, m_show_swing_lines ? CLR_CYAN : InpPanelMutedColor, 8);
-   CreateOrUpdateButton(GUI_PREFIX + "BtnCloseBuys", "CLOSE BUYS", bx4 + 2 * (b4w + gapb), row1, b4w, b4h, CLR_BTN_BG, C'100,180,255', 8);
-   CreateOrUpdateButton(GUI_PREFIX + "BtnCloseSells", "CLOSE SELLS", bx4 + 3 * (b4w + gapb), row1, b4w, b4h, CLR_BTN_BG, C'255,130,130', 8);
-
-   CreateOrUpdateButton(GUI_PREFIX + "BtnDelPend", "DEL PEND", bx4 + 0 * (b4w + gapb), row2, b4w, b4h, CLR_BTN_BG, CLR_ORANGE, 8);
-   CreateOrUpdateButton(GUI_PREFIX + "BtnCloseAll", "CLOSE ALL", bx4 + 1 * (b4w + gapb), row2, b4w, b4h, CLR_BTN_RED, CLR_NEGATIVE, 8);
-   CreateOrUpdateButton(GUI_PREFIX + "BtnBEAll", "BE ALL", bx4 + 2 * (b4w + gapb), row2, b4w, b4h, CLR_BTN_BG, CLR_CYAN, 8);
-   CreateOrUpdateButton(GUI_PREFIX + "BtnTrailAll", "TRAIL ALL", bx4 + 3 * (b4w + gapb), row2, b4w, b4h, CLR_BTN_BG, CLR_LIME, 8);
-
-   int b3w = (rw - 2 * gapb) / 3;
-   CreateOrUpdateButton(GUI_PREFIX + "BtnRefresh", "REFRESH", bx4 + 0 * (b3w + gapb), row3, b3w, 18, CLR_BTN_BG, InpPanelMutedColor, 7);
-   CreateOrUpdateButton(GUI_PREFIX + "BtnInfo1", StringFormat("MAGIC:%d", InpMagicNumber), bx4 + 1 * (b3w + gapb), row3, b3w, 18, C'30,20,22', InpPanelMutedColor, 7);
-   CreateOrUpdateButton(GUI_PREFIX + "BtnInfo2", StringFormat("FREQ:%s", FreqToString(InpTradeFrequency)), bx4 + 2 * (b3w + gapb), row3, b3w, 18, C'30,20,22', InpPanelMutedColor, 7);
-
-   //--- equity curve overlay (price-space, normalized)
-   RenderEquityCurve();
+   //--- Bottom strip: RAPID ACTION BAR
+   string bnames[11];
+   string bfiles[11];
+   bnames[0] = "BtnPause";      bfiles[0] = "btn_pause";
+   bnames[1] = "BtnLevels";     bfiles[1] = "btn_lvls";
+   bnames[2] = "BtnCloseBuys";  bfiles[2] = "btn_close_buys";
+   bnames[3] = "BtnCloseSells"; bfiles[3] = "btn_close_sells";
+   bnames[4] = "BtnDelPend";    bfiles[4] = "btn_del_pend";
+   bnames[5] = "BtnCloseAll";   bfiles[5] = "btn_close_all";
+   bnames[6] = "BtnBEAll";      bfiles[6] = "btn_be_all";
+   bnames[7] = "BtnTrailAll";   bfiles[7] = "btn_trail_all";
+   bnames[8] = "BtnRefresh";    bfiles[8] = "btn_refresh";
+   bnames[9] = "BtnMagic";      bfiles[9] = "btn_magic";
+   bnames[10] = "BtnFreq";      bfiles[10] = "btn_freq";
+   int per_row = (int)((cw - 16 + 6) / (84 + 6));
+   if(per_row < 4) per_row = 4;
+   if(per_row > 6) per_row = 6;
+   int bw = (cw - 16 - (per_row - 1) * 6) / per_row;
+   if(bw < 60) bw = 84;
+   int bh = (int)(28.0 * bw / 84.0);
+   if(bh < 20) bh = 28;
+   int row_h = 30;
+   int by = ch - bot_h + 6;
+   for(int i = 0; i < 11; i++)
+      {
+      int r = i / per_row, c = i % per_row;
+      int bx = x + 8 + c * (bw + 6);
+      int byy = by + r * (row_h + 6);
+      bool clickable = (i <= 8);
+      CreateOrUpdateBitmap(GUI_PREFIX + bnames[i], AurumFile(bfiles[i] + ".png"), bx, byy, bw, bh, clickable);
+      }
 
    ChartRedraw(0);
   }
 
-//+------------------------------------------------------------------+
-//| Equity Curve: sample per bar, normalize, draw in price space     |
-//+------------------------------------------------------------------+
 void UpdateEquityCurve()
   {
    datetime now = TimeCurrent();
@@ -1513,79 +1495,35 @@ void UpdateEquityCurve()
    m_eq_dd_pct = (peak > 0 && eq < peak) ? ((peak - eq) / peak) * 100.0 : 0.0;
   }
 
-void RenderEquityCurve()
+void RenderEquityCurve(int px, int py, int w, int h)
   {
-   //--- clean up previous curve objects (old bars + previous line) ---
-   for(int i = 0; i < EQ_MAX_SAMPLES; i++)
-      {
-      ObjectDelete(0, StringFormat("%sEQseg%d",  GUI_PREFIX, i));
-      ObjectDelete(0, StringFormat("%sEQline%d", GUI_PREFIX, i));
-      }
-   ObjectDelete(0, GUI_PREFIX + "EQbandHi");
-   ObjectDelete(0, GUI_PREFIX + "EQpoly");
-
-   int cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS);
-   int chh = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS);
-   if(cw <= 0) cw = 800;
-   if(chh <= 0) chh = 600;
-
-   //--- Bottom-right corner equity curve panel ---
-   int cpw = 240, cph = 92;
-   int cpx = cw - cpw - 12;
-   int cpy = chh - cph - 12;
-   CreateOrUpdateRect(GUI_PREFIX + "EQcpanel", cpx, cpy, cpw, cph, InpPanelBgColor, CLR_BORDER);
-   CreateOrUpdateRect(GUI_PREFIX + "EQcaccent", cpx, cpy, cpw, 3, InpPanelHeaderColor, InpPanelHeaderColor);
-   CreateOrUpdateText(GUI_PREFIX + "EQcttl",  "EQUITY CURVE", cpx + 10, cpy + 8,  InpPanelHeaderColor, 8, true, "Segoe UI");
-   CreateOrUpdateText(GUI_PREFIX + "EQcval",  StringFormat("$%.2f", AccountEquity()), cpx + 10, cpy + 24, CLR_POSITIVE, 11, true, "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "EQcstat", StringFormat("HI $%.2f  LO $%.2f  DD %.2f%%", m_eq_hi, m_eq_lo, m_eq_dd_pct), cpx + 10, cpy + 48, InpPanelTextColor, 7, false, "Consolas");
-   CreateOrUpdateText(GUI_PREFIX + "EQcnote", "smooth equity line", cpx + 10, cpy + cph - 12, InpPanelMutedColor, 7, false, "Consolas");
-
+   ObjectsDeleteAll(0, GUI_PREFIX + "EQ_");
    if(m_eq_count < 2)
       return;
-
-   //--- Map equity into the LOWER band of the visible price range (on-screen) ---
-   double pmin = ChartGetDouble(0, CHART_PRICE_MIN);
-   double pmax = ChartGetDouble(0, CHART_PRICE_MAX);
-   if(!(pmax > pmin)) pmax = pmin + 1.0;
-   double band_lo = pmin + (pmax - pmin) * 0.04;
-   double band_hi = pmin + (pmax - pmin) * 0.30;
-   double span = band_hi - band_lo;
-   if(span <= 0.0) span = 1.0;
-
-   double eq_hi = m_eq_hi, eq_lo = m_eq_lo;
-   if(!(eq_hi > eq_lo)) eq_hi = eq_lo + 1.0;
-   double inv = 1.0 / (eq_hi - eq_lo);
-
-   //--- Single smooth continuous line: N-1 joined OBJ_TREND segments in one
-   //    vivid color (MQL4 has no polyline; same-color shared-endpoint
-   //    segments render as one continuous EMA-like line, not bars). ---
-   for(int i = 0; i < m_eq_count - 1; i++)
+   double mn = m_eq_val[0], mx = m_eq_val[0];
+   for(int i = 0; i < m_eq_count; i++)
       {
-      double p1 = band_lo + ((m_eq_val[i]    - eq_lo) * inv) * span;
-      double p2 = band_lo + ((m_eq_val[i + 1] - eq_lo) * inv) * span;
-      string nm = StringFormat("%sEQline%d", GUI_PREFIX, i);
-      if(ObjectFind(0, nm) < 0)
-         {
-         ObjectCreate(0, nm, OBJ_TREND, 0, m_eq_time[i], p1, m_eq_time[i + 1], p2);
-         ObjectSetInteger(0, nm, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-         ObjectSetInteger(0, nm, OBJPROP_STYLE, STYLE_SOLID);
-         ObjectSetInteger(0, nm, OBJPROP_WIDTH, 2);
-         ObjectSetInteger(0, nm, OBJPROP_BACK, false);
-         ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
-         ObjectSetInteger(0, nm, OBJPROP_HIDDEN, false);
-         }
-      else
-         {
-         ObjectSetDouble(0, nm, OBJPROP_PRICE1, p1);
-         ObjectSetDouble(0, nm, OBJPROP_PRICE2, p2);
-         ObjectSetInteger(0, nm, OBJPROP_TIME1, m_eq_time[i]);
-         ObjectSetInteger(0, nm, OBJPROP_TIME2, m_eq_time[i + 1]);
-         }
-      ObjectSetInteger(0, nm, OBJPROP_COLOR, CLR_POSITIVE);
+      if(m_eq_val[i] < mn) mn = m_eq_val[i];
+      if(m_eq_val[i] > mx) mx = m_eq_val[i];
       }
-
-   //--- subtle baseline ---
-   DrawEqHLine(GUI_PREFIX + "EQbandLo", band_lo, C'90,100,140');
+   if(mx - mn < 1e-9)
+      mx = mn + 1.0;
+   int base = py + h;
+   for(int i = 0; i < m_eq_count; i++)
+      {
+      double r1 = (double)i / (m_eq_count - 1);
+      double r2 = (double)(i + 1) / (m_eq_count - 1);
+      int x1 = px + (int)(r1 * w);
+      int x2 = px + (int)(r2 * w);
+      if(i == m_eq_count - 1) x2 = px + w;
+      double eq = m_eq_val[i];
+      int y = (int)(base - ((eq - mn) / (mx - mn)) * (double)h);
+      string an = GUI_PREFIX + "EQ_A" + IntegerToString(i);
+      string ln = GUI_PREFIX + "EQ_L" + IntegerToString(i);
+      if(y < base)
+         CreateOrUpdateRect(an, x1, y, MathMax(1, x2 - x1), base - y, C'33,33,3d', C'33,33,3d');
+      CreateOrUpdateRect(ln, x1, y, MathMax(1, x2 - x1), 2, C'd8,d8,de', C'd8,d8,de');
+      }
   }
 
 void DrawEqHLine(string name, double price, color clr)
