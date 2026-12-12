@@ -5251,7 +5251,7 @@ color ClrAlpha(color clr, double alpha)
    int r = ((int)clr >> 16) & 0xFF;
    int g = ((int)clr >> 8) & 0xFF;
    int b = (int)clr & 0xFF;
-   return C'#%02X%02X%02X', a;
+   return (color)(((a << 24) | (r << 16) | (g << 8) | b));
   }
 
 color Darken(color clr, double k)
@@ -6148,7 +6148,7 @@ string RiskSummaryText()
 //+------------------------------------------------------------------+
 string AurumFile(string name)
   {
-   return AURUM_PATH + "\\\" + name;
+   return AURUM_PATH + "\\" + name;
   }
 
 bool AurumResourceAvailable(string name)
@@ -6159,7 +6159,7 @@ bool AurumResourceAvailable(string name)
 
 bool gfx_resource_bitmap(string name, uint &pixels[], int &w, int &h)
   {
-   string terminal_path = AURUM_PATH + "\\\" + name;
+   string terminal_path = AURUM_PATH + "\\" + name;
    if(FileExist(terminal_path))
      {
       if(!ResourceReadImage(terminal_path, pixels, w, h) || w <= 0 || h <= 0)
