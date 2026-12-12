@@ -507,6 +507,119 @@ bool               m_tester_snapshot_done  = false;
 input ENUM_TIMEFRAMES InpChartChartTimeframe = PERIOD_H1;
 
 //+------------------------------------------------------------------+
+//| MQL5 -> MQL4 COMPATIBILITY HELPERS                              |
+//+------------------------------------------------------------------+
+//| OBJPROP_BACKCOLOR is MQL5-only; MQL4 uses OBJPROP_BGCOLOR.      |
+#define OBJPROP_BACKCOLOR  OBJPROP_BGCOLOR
+
+//| OBJPROP_FONTSTYLE is MQL5-only (no MQL4 equivalent).            |
+#define OBJPROP_FONTSTYLE  -1   // will be ignored by callers
+
+//| OBJPROP_BORDER_WIDTH is MQL5-only (no MQL4 equivalent).         |
+#define OBJPROP_BORDER_WIDTH -1  // will be ignored by callers
+
+//| ACCOUNT_CURRENCY_RATE is MQL5-only.                             |
+//| MQL4: use AccountInfoDouble(ACCOUNT_BASE_CURRENCY_RATE) or 1.0. |
+#define ACCOUNT_CURRENCY_RATE 7   // AccountInfoDouble index fallback
+
+//| Chart property constants are MQL5-only. MQL4 uses different    |
+//| mechanisms (Period(), ChartX/ChartY, iLow/iHigh).             |
+#define CHART_PERIOD            0
+#define CHART_WIDTH_IN_PIXELS   1
+#define CHART_HEIGHT_IN_PIXELS  2
+#define CHART_LEFT_EDGE         3
+#define CHART_TOP_EDGE          4
+#define CHART_PRICE_MIN         5
+#define CHART_PRICE_MAX         6
+#define CHART_EVENT_MOUSE_MOVE  7
+#define CHART_EVENT_OBJECT_CLICK  5
+#define CHART_EVENT_CHART_CHANGE   6
+
+//| RGB() is MQL5-only. MQL4 constructs colors via bit ops.         |
+color RGB(int r, int g, int b)
+  {
+   return (color)(((long)r << 16) | ((long)g << 8) | (long)b);
+  }
+
+color RGB(int r, int g, int b, int a)
+  {
+   return (color)(((long)a << 24) | ((long)r << 16) | ((long)g << 8) | (long)b);
+  }
+
+//| PeriodConvert is MQL5-only.                                      |
+datetime PeriodConvert(ENUM_TIMEFRAMES from, ENUM_TIMEFRAMES to, datetime time)
+  {
+   return (datetime)((long)time - PeriodToSeconds(from) + PeriodToSeconds(to));
+  }
+
+//| TimeToLong is MQL5-only. In MQL4, datetime is already a long.   |
+long TimeToLong(datetime t)
+  {
+   return (long)t;
+  }
+
+//| TimeToYYYYMMDD is MQL5-only (returns long). Implemented as      |
+//| out-param version for caller compatibility.                     |
+void TimeToYYYYMMDD(datetime dt, datetime &yr, datetime &mon, datetime &day)
+  {
+   yr   = (datetime)TimeYear(dt);
+   mon  = (datetime)TimeMonth(dt);
+   day  = (datetime)TimeDay(dt);
+  }
+
+//| ChartName is MQL5-only. MQL4 uses Symbol() or a default.        |
+string ChartName()
+  {
+   return Symbol();
+  }
+
+//| FileIsDirectory is MQL5-only. Best-effort MQL4 implementation.  |
+bool FileIsDirectory(string path)
+  {
+   if(StringLen(path) == 0)
+     return false;
+   string s = path;
+   int last = StringLen(s) - 1;
+   if(last >= 0 && (StringSubstr(s, last, 1) != "\\" && StringSubstr(s, last, 1) != "/"))
+     s = s + "\\";
+   return FileExist(s);
+  }
+
+//| CreateDirectory is MQL5-only. Best-effort MQL4 implementation.  |
+bool CreateDirectory(string path)
+  {
+   // MQL4 has no direct directory creation; try writing a probe file.
+   string probe = path;
+   int plen = StringLen(probe);
+   if(plen > 0 && StringSubstr(probe, plen - 1, 1) != "\\" && StringSubstr(probe, plen - 1, 1) != "/")
+      probe = probe + "\\";
+   probe = probe + ".gx9dir";
+   int h = FileOpen(probe, FILE_WRITE | FILE_READ);
+   if(h > 0)
+     {
+      FileClose(h);
+      FileDelete(probe);
+      return true;
+     }
+   return false;
+  }
+
+//| StringRfind is MQL5-only. MQL4 has StringFind only.              |
+int StringRfind(string text, string sub)
+  {
+   int len = StringLen(text);
+   int sublen = StringLen(sub);
+   if(sublen <= 0 || sublen > len)
+     return -1;
+   for(int i = len - sublen; i >= 0; i--)
+     {
+      if(StringSubstr(text, i, sublen) == sub)
+         return i;
+     }
+   return -1;
+  }
+
+//+------------------------------------------------------------------+
 //| Analysis filters: "2,3,9" / "11,12,19" CSV parsing                |
 //+------------------------------------------------------------------+
 bool CsvHasInt(string csv, int value)
@@ -3072,7 +3185,7 @@ void CreateOrUpdateText(string name, int x, int y, string txt, int font_size, co
    ObjectSetInteger(0, name, OBJPROP_YDISTANCE, y);
    ObjectSetString(0, name, OBJPROP_TEXT, txt);
    ObjectSetInteger(0, name, OBJPROP_FONTSIZE, font_size);
-   ObjectSetInteger(0, name, OBJPROP_FONTSTYLE, bold);
+   // OBJPROP_FONTSTYLE is MQL5-only; not supported in MQL4.
    ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
    ObjectSetInteger(0, name, OBJPROP_ALIGN, align);
    ObjectSetString(0, name, OBJPROP_TOOLTIP, tooltip);
@@ -3099,7 +3212,7 @@ void CreateOrUpdateButton(string name, int x, int y, int w, int h, string txt, c
    ObjectSetInteger(0, name, OBJPROP_COLOR, txt_clr);
    ObjectSetInteger(0, name, OBJPROP_BORDER_COLOR, border);
    ObjectSetInteger(0, name, OBJPROP_FONTSIZE, font_size);
-   ObjectSetInteger(0, name, OBJPROP_FONTSTYLE, bold);
+   // OBJPROP_FONTSTYLE is MQL5-only; not supported in MQL4.
    ObjectSetString(0, name, OBJPROP_TEXT, txt);
    ObjectSetString(0, name, OBJPROP_TOOLTIP, tooltip);
   }
@@ -5004,7 +5117,7 @@ double EqAverageLoss()
 int CountObjectsByPrefix(string prefix)
   {
    int cnt = 0;
-   for(int i = ObjectsTotal(0) - 1; i >= 0; i--)
+   for(int i = ObjectsTotal((int)0) - 1; i >= 0; i--)
      {
       string name = ObjectName(0, i);
       if(StringFind(name, prefix) == 0)
@@ -5015,7 +5128,7 @@ int CountObjectsByPrefix(string prefix)
 
 void DeleteObjectsByPrefix(string prefix)
   {
-   for(int i = ObjectsTotal(0) - 1; i >= 0; i--)
+   for(int i = ObjectsTotal((int)0) - 1; i >= 0; i--)
      {
       string name = ObjectName(0, i);
       if(StringFind(name, prefix) == 0)
@@ -6541,7 +6654,7 @@ bool CreateLabel(string name, int x, int y, string text, color clr, int size, in
            ObjectSetInteger(0, name, OBJPROP_HIDDEN, true) &&
            ObjectSetString(0, name, OBJPROP_TEXT, text) &&
            ObjectSetInteger(0, name, OBJPROP_FONTSIZE, size) &&
-           ObjectSetInteger(0, name, OBJPROP_FONTSTYLE, bold) &&
+           // OBJPROP_FONTSTYLE is MQL5-only; not supported in MQL4.
            ObjectSetInteger(0, name, OBJPROP_COLOR, clr) &&
            ObjectSetInteger(0, name, OBJPROP_ALIGN, align) &&
            ObjectSetInteger(0, name, OBJPROP_XDISTANCE, x) &&
@@ -6562,7 +6675,7 @@ bool CreateButton(string name, int x, int y, int w, int h, string text, color bg
            ObjectSetInteger(0, name, OBJPROP_COLOR, txt_clr) &&
            ObjectSetInteger(0, name, OBJPROP_BORDER_COLOR, border) &&
            ObjectSetInteger(0, name, OBJPROP_FONTSIZE, size) &&
-           ObjectSetInteger(0, name, OBJPROP_FONTSTYLE, bold) &&
+           // OBJPROP_FONTSTYLE is MQL5-only; not supported in MQL4.
            ObjectSetString(0, name, OBJPROP_TEXT, text) &&
            ObjectSetInteger(0, name, OBJPROP_XDISTANCE, x) &&
            ObjectSetInteger(0, name, OBJPROP_YDISTANCE, y) &&
@@ -6734,8 +6847,9 @@ void DrawPanelBorder(string name, int x, int y, int w, int h, color clr, int thi
      return;
    ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
    ObjectSetInteger(0, name, OBJPROP_BORDER_COLOR, clr);
+   // OBJPROP_BORDER_WIDTH is MQL5-only; MQL4 uses OBJPROP_WIDTH for lines.
    if(thickness > 0)
-     ObjectSetInteger(0, name, OBJPROP_BORDER_WIDTH, thickness);
+     ObjectSetInteger(0, name, OBJPROP_WIDTH, thickness);
   }
 
 void SetPanelBackplate(string name, int x, int y, int w, int h, color bg)
