@@ -1275,7 +1275,7 @@ void DrawSwingHLine(string name, double price, color clr, string tooltip)
 //+------------------------------------------------------------------+
 string AurumFile(string name)
   {
-   return(AURUM_PATH + "\\\" + name);
+   return(AURUM_PATH + "\\" + name);
   }
 
 void CreateOrUpdateBitmap(string name, string file, int x, int y, int w, int h, bool clickable)
@@ -1369,9 +1369,11 @@ void DrawEquityCurve(int px, int py, int w, int h)
 //+------------------------------------------------------------------+
 void RenderDashboard()
   {
-   int cw = 0, ch = 0;
-   ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0, cw);
-   ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0, ch);
+   long cw_px = 0, ch_px = 0;
+   ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0, cw_px);
+   ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0, ch_px);
+   int cw = (int)cw_px;
+   int ch = (int)ch_px;
    if(cw < 440) cw = 440;
    if(ch < 380) ch = 380;
    int x = 4;
